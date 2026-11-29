@@ -122,8 +122,12 @@ build_summary(){
     printf "${R}[-]${N} %s\n" "${badl:-None}" >&2
 }
 
-cmd_build(){
-    local pkgs=() req=() r pkg t sup want targets x f
+# Inti build, dipakai cmd_build dan cmd_force (xbps-src -f) — satu implementasi agar tidak menyimpang.
+_build_impl(){
+    local mode="$1"; shift
+    local xflags=() verb=dibuild
+    if [ "$mode" = force ]; then xflags=(-f); verb=di-force; fi
+    local pkgs=() req=() r pkg sup want targets x f
     local okl="" badl="" noarch=0 rc=0
 
     while [ $# -gt 0 ]; do
@@ -142,7 +146,7 @@ cmd_build(){
         [ -f "$TPL/$pkg/template" ] || die "template tidak ada: $TPL/$pkg/template"
     done
 
-    cmd_setup
+    ensure_env
 
     for pkg in "${pkgs[@]}"; do
         mapfile -t sup < <(tpl_supported "$pkg")
@@ -165,7 +169,7 @@ cmd_build(){
         [ ${#targets[@]} -gt 0 ] || { warn "$pkg: tidak ada irisan arch, skip"; continue; }
 
         info "$pkg support : ${sup[*]}"
-        info "$pkg dibuild : ${targets[*]}"
+        info "$pkg $verb : ${targets[*]}"
         tpl_stage "$pkg" || { err "$pkg: FIX.sh gagal — skip"; rc=1; continue; }
 
         okl=""; badl=""; noarch=0
@@ -178,8 +182,8 @@ cmd_build(){
             if [ "$noarch" = 1 ] && [ "$x" != "${targets[0]}" ]; then continue; fi
             f=()
             mapfile -t f < <(flags_for "$x")
-            info "Building: xbps-src ${f[*]:-} pkg $pkg  ($x)"
-            if (cd "$VP" && ./xbps-src ${f[@]+"${f[@]}"} pkg "$pkg"); then
+            info "Building: xbps-src ${xflags[*]:-} ${f[*]:-} pkg $pkg  ($x)"
+            if (cd "$VP" && ./xbps-src ${xflags[@]+"${xflags[@]}"} ${f[@]+"${f[@]}"} pkg "$pkg"); then
                 ok "$pkg $x → $VP/hostdir/binpkgs/"
                 if [ "$noarch" = 1 ]; then okl="${targets[*]}"; else okl="$okl $x"; fi
             else
@@ -194,3 +198,6 @@ cmd_build(){
 
     return $rc
 }
+
+cmd_build(){ _build_impl build "$@"; }
+cmd_force(){ _build_impl force "$@"; }

@@ -6,7 +6,7 @@ menghasilkan paket biner saja. Website ada di repositori terpisah (`repo-site`).
 
 > Sumber kebenaran adalah kode. Kalau dokumen ini dan kode berbeda, kode yang
 > menang lalu dokumen diperbaiki. Hal yang belum dibuktikan keluaran perintah
-> ditandai "belum diverifikasi". Cuplikan status: 25 November 2026 (§12); klaim sisi GitHub/Cloudflare/website bertanggal 22–24 November dan belum diverifikasi ulang.
+> ditandai "belum diverifikasi". Cuplikan status: 28 November 2026 (§12); klaim sisi GitHub/Cloudflare/website bertanggal 22–24 November dan belum diverifikasi ulang.
 
 ## 1. Aturan Emas
 
@@ -21,18 +21,9 @@ menghasilkan paket biner saja. Website ada di repositori terpisah (`repo-site`).
 4. **Rencana dulu, hapus terakhir.** Repodata + `.sig2` baru diupload sebelum
    asset lama dihapus, supaya client tidak pernah membaca indeks yang menunjuk
    file hilang.
-5. **Template tidak pernah di-`source`; `FIX.sh` justru dieksekusi.** Template
-   berasal dari pihak lain dan hanya diparse dengan `grep`/`sed`/regex.
-   `FIX.sh` (§15) adalah kebalikannya: skrip yang **dijalankan** di host. Artinya
-   `pkg-template/` kini zona *trusted*, bukan sekadar data. PR yang menambah atau
-   mengubah `FIX.sh` wajib direview manual — jangan auto-merge. Job pemegang
-   secret tetap memakai `sparse-checkout: .github/workflows`, sehingga `FIX.sh`
-   **tidak pernah berjalan di CI**.
-6. **File upstream yang dimutasi harus terdaftar.** `FIX.sh` hanya boleh mengubah
-   file tracked upstream yang ada di `FIX_MUTABLE` (`src/common.sh`). File itu
-   dipulihkan ke kondisi upstream sebelum `git pull --ff-only`, lalu di-apply
-   ulang sesudahnya. `etc/conf` **dilarang** masuk daftar itu — di situ
-   `XBPS_ALLOW_RESTRICTED=yes` disimpan (§15).
+5. **Template tidak pernah di-`source`.** Berasal dari pihak lain. Parse dengan
+   `grep`/`sed`/regex. Job pemegang secret tidak boleh membaca template sama
+   sekali — itu alasan ia memakai `sparse-checkout: .github/workflows`.
 
 ## 2. Struktur
 
@@ -40,14 +31,13 @@ menghasilkan paket biner saja. Website ada di repositori terpisah (`repo-site`).
 repo-t4nos/
 ├── .github/CODEOWNERS          # BELUM ADA (direncanakan; proteksi ditunda, §12)
 ├── .github/workflows/
-│   ├── process.yml             # satu-satunya workflow YAML (4 job)
+│   ├── process.yml             # workflow produksi (4 job; PEGANG SECRET)
 │   ├── process-tag.sh          # per-tag: inventory → verifikasi → sign → prune (PEGANG SECRET)
-│   └── gen-json.py             # per-tag: repodata + template → packages.json
+│   ├── gen-json.py             # per-tag: repodata + template → packages.json
+│   └── test.yml                # workflow TEST (contents: read, tanpa secret) → tests/run.sh
 ├── json/<tag>/packages.json    # ×9, di-commit balik oleh CI
 ├── keys/key.pem.pub            # satu-satunya file key yang publik
-├── pkg-template/<pkg>/         # flat, tanpa folder kategori
-│   ├── template                # wajib
-│   └── FIX.sh                  # opsional; dieksekusi sebelum build (§15)
+├── pkg-template/<pkg>/template # flat, tanpa folder kategori (saat ini: radare2, tpkg, zvc; opsional FIX.sh per paket)
 ├── vdev/
 │   ├── tools.sh                # dispatcher tipis
 │   ├── DNS-check.sh            # uji domain/Worker read-only (§13)
@@ -60,16 +50,25 @@ repo-t4nos/
 │       ├── upload.sh           # upload release + trigger CI
 │       ├── git.sh              # tawaran push / pull-request
 │       └── search.sh           # `tools search <query>`
+├── tests/                      # suite test resmi: `bash tests/run.sh` (§15)
+│   ├── run.sh                  # runner lokal + CI; trap membersihkan /tmp
+│   ├── lib.sh · t4n_testlib.py # pustaka bersama (bash / python)
+│   ├── test_syntax.sh          # bash -n, sh -n, ast.parse, bashism, tab YAML
+│   ├── test_runner.py          # perilaku run.sh: cleanup (juga saat SIGTERM), exit code
+│   ├── test_invariants.py      # Invarian CLAUDE.md §2 (statis)
+│   ├── test_workflows.py       # pin SHA, permissions, trigger workflow
+│   ├── test_docs.py            # tautan, paritas ID↔EN, sinkron dengan kode
+│   ├── test_parser_parity.py   # Bash/awk ≡ Python (field, archs, anti-glob)
+│   ├── test_gen_json.py        # gen-json.py (version, size, xbps vs template)
+│   ├── test_process_tag.py     # process-tag.sh via stub gh / xbps-*
+│   └── test_vdev.sh            # vdev/ + setup.sh (sandbox)
 ├── vdocs/{EN,ID}/{DEV,USER}.md
 ├── setup.sh                    # one-liner untuk user
 ├── CONTRIBUTING.md / CONTRIBUTING.ID.md   # direncanakan, belum ada
 └── README.md / README.ID.md
 ```
 
-Hook FIX.sh (`fix_run`, `fix_run_all`, `fix_revert`) tinggal di `env.sh`, **bukan**
-modul baru. Jumlah modul `vdev/src/` tetap 7 dan `tools.sh` tidak berubah.
-
-Hanya `*.yml` di `.github/workflows/` yang diparse sebagai workflow. File `.sh`
+Hanya `*.yml` di `.github/workflows/` (`process.yml`, `test.yml`) yang diparse sebagai workflow. File `.sh`
 dan `.py` di situ adalah helper biasa, ditaruh di sana karena dua alasan konkret:
 
 - `process-tag.sh` berisi logika signing, jadi ikut terlindungi CODEOWNERS +
@@ -230,56 +229,21 @@ Konvensi:
   dari source (§14).
 
 ## 6. Alur Developer
+
 `vdev/tools.sh` adalah dispatcher tipis; semua logika ada di `vdev/src/*.sh`.
 Modul-modul itu hanya mendefinisikan fungsi — men-source-nya tidak menimbulkan
 side effect, jadi CI dan Let-X bisa memakainya ulang dengan aman.
 
-```
-vdev/tools.sh -s              # clone void-packages + binary-bootstrap 9 archs + enable restricted
-vdev/tools.sh -sy             # git pull + salin template baru/berubah
-vdev/tools.sh -U              # jalankan xbps-src bootstrap-update untuk semua archs
+```sh
+vdev/tools.sh -s              # clone void-packages + bootstrap 9 arsitektur + restricted
+vdev/tools.sh -sy             # git pull + salin template baru/berubah (+ jalankan FIX.sh)
+vdev/tools.sh -U              # bootstrap-update tiap masterdir yang ada
 vdev/tools.sh -b <pkg>        # build
 vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
-vdev/tools.sh -c              # clean build artifacts (xbps-src clean)
-vdev/tools.sh -z              # hapus masterdir (xbps-src zap)
+vdev/tools.sh -c              # xbps-src clean
+vdev/tools.sh -z [-y]         # xbps-src zap: hapus masterdir host (minta konfirmasi)
 vdev/tools.sh -u <pkg>        # upload + trigger CI, lalu tawarkan push/PR
 ```
-
-### Setup
-`vdev/tools.sh -s` sekarang menyiapkan **semua 9 arsitektur** sekaligus:
-- Clone void-packages (full history)
-- Binary-bootstrap untuk `x86_64`, `x86_64-musl`, `aarch64`, `aarch64-musl`, `armv6l`, `armv6l-musl`, `armv7l`, `armv7l-musl`, `i686`
-- Otomatis mengaktifkan `XBPS_ALLOW_RESTRICTED=yes` di `$VP/etc/conf`
-
-Masterdir yang sudah ada akan dilewati (tidak di-bootstrap ulang).
-
-### Update
-`vdev/tools.sh -U` melakukan:
-1. `git pull --ff-only` pada void-packages
-2. `xbps-src -A <arch> bootstrap-update` untuk setiap masterdir yang sudah ada
-
-### Force Build
-`vdev/tools.sh -f` mengikuti pola yang sama dengan `-b`, tapi memaksa rebuild dari nol:
-
-```
-vdev/tools.sh -f                         # interaktif
-vdev/tools.sh -f tpkg zvc                # beberapa paket
-vdev/tools.sh -f tpkg   -a aarch64       # satu arsitektur
-vdev/tools.sh -f tpkg   -a all           # semua yang didukung
-vdev/tools.sh -f zvc    -a 'x86_64*'     # x86_64 glibc + musl
-```
-
-Flag `-f` di `xbps-src` memaksa rebuild meskipun package sudah ada di cache. Berguna
-untuk perubahan besar di template atau retry setelah build gagal.
-
-Sebelum loop arsitektur, `tpl_stage` menyalin template lalu menjalankan `FIX.sh`
-paket itu sekali (§15). Gagal → paket di-skip, `rc=1`, lanjut ke paket berikutnya.
-
-### Clean & Zap
-- `vdev/tools.sh -c` — jalankan `xbps-src clean` untuk membersihkan build artifacts
-  (wrkdir, destdir), tapi masterdir tetap ada
-- `vdev/tools.sh -z` — jalankan `xbps-src zap` untuk menghapus **semua masterdir**.
-  Setelah zap, perlu jalankan `-s` lagi untuk bootstrap ulang (bisa lama)
 
 ### Build
 
@@ -295,8 +259,45 @@ vdev/tools.sh -b zvc    -a 'x86_64*'     # x86_64 glibc + musl
 Arsitektur yang diminta diiriskan dengan `archs` template; irisannya ditampilkan
 sebelum build. Paket `noarch` dibuild sekali, pada target pertama yang dipilih.
 
-Sebelum loop arsitektur, `tpl_stage` menyalin template lalu menjalankan `FIX.sh`
-paket itu sekali (§15). Gagal → paket di-skip, `rc=1`, lanjut ke paket berikutnya.
+### Setup, update, force, clean, zap
+
+- **`-s` / `--setup`**: clone `void-packages` (full), `binary-bootstrap` untuk **9 arsitektur** (masterdir
+  yang sudah ada dilewati), dan menulis `XBPS_ALLOW_RESTRICTED=yes` ke `void-packages/etc/conf`
+  (idempoten; aman bila berkas tidak berakhir newline). Exit code **1** bila ada arsitektur yang
+  gagal (yang lain tetap dikerjakan); jalankan `-s` lagi untuk mengulang.
+- **`-b` / `-f` tidak menjalankan setup penuh.** `ensure_env` hanya memanggil `cmd_setup` bila
+  clone, masterdir host, atau restricted belum ada; masterdir arsitektur lain dibuat `xbps-src`
+  saat `-A` dipakai (§14). Setup yang gagal hanya menjadi peringatan.
+- **`-U` / `--update`**: `xbps-src -A <arch> bootstrap-update` untuk tiap masterdir yang ada; exit 1 bila ada
+  yang gagal atau belum ada masterdir.
+- **`-f` / `--force`**: sama persis dengan `-b` tetapi memakai `xbps-src -f`. Keduanya satu implementasi
+  (`_build_impl`), jadi validasi dan perilakunya tidak bisa menyimpang.
+- **`-c` / `--clean`**: `xbps-src clean`.
+- **`-z` / `--zap` `[-y]`**: `xbps-src zap` menghapus masterdir bawaan (host); bootstrap ulang lama, maka
+  diminta konfirmasi (stdin kosong = tidak). `-y` melewati pertanyaan. Masterdir arsitektur lain
+  tidak tersentuh.
+
+### FIX.sh (hook per-paket)
+
+`pkg-template/<pkg>/FIX.sh` (opsional) dijalankan **di host** setelah template disalin ke
+`srcpkgs/<pkg>` dan sebelum `xbps-src pkg`: pada `-b`/`-f` (fase `build`) dan pada `-sy` (fase
+`sync`, untuk semua paket ber-FIX.sh). CWD = `void-packages/srcpkgs/<pkg>`; variabel:
+`T4N_PKG`, `T4N_VERSION`, `T4N_REVISION`, `T4N_PHASE`, `T4N_VP`, `T4N_TPL`, `T4N_REPO`,
+`T4N_HOST_ARCH`. Wajib **idempoten**. Contoh: `pkg-template/radare2/FIX.sh` mendaftarkan SONAME
+ke `common/shlibs` (hook `pre-pkg/99-pkglint` menolak build bila entri tidak ada).
+
+- **Berkas yang boleh dimutasi:** `FIX_MUTABLE` (`common/shlibs`). `-sy` memulihkannya ke
+  upstream sebelum `git pull`, lalu menerapkan ulang semua FIX.sh. Diff sebelum dipulihkan
+  disimpan di `void-packages/.git/t4n-fix-backup-*.patch` (bisa berisi edit manual Anda).
+- **Keamanan:** FIX.sh ditulis kontributor tetapi berjalan langsung di host (bukan di chroot
+  `xbps-src`, dan tidak pernah di CI). Karena itu hanya dijalankan bila **sha256-nya dipercaya**:
+  ditanya sekali per isi (`void-packages/.git/t4n-fix-trusted`), isi berubah → ditanya lagi,
+  tanpa terminal = tidak dipercaya. `T4N_TRUST_FIX=1` melewati pertanyaan (tidak disimpan).
+  Variabel lingkungan bernama `*TOKEN*`, `*SECRET*`, `*KEY*`, `*PASSWORD*` dibuang sebelum FIX.sh
+  jalan. Ditolak atau gagal → paket itu di-skip (exit 1), paket lain lanjut. **Tinjau FIX.sh di
+  PR seperti kode**, bukan seperti data.
+- CI tidak pernah membaca atau menjalankan FIX.sh, dan tes tidak mengeksekusi FIX.sh milik
+  repo (hanya memeriksa sintaksnya; mekanismenya diuji dengan FIX.sh sintetis).
 
 ### Pemilihan flag (`src/env.sh: flags_for`) — diperbaiki dan diverifikasi 24 Nov 2026
 
@@ -351,42 +352,59 @@ bash -c '. vdev/src/common.sh; . vdev/src/template.sh; . vdev/src/env.sh
 
 ### Sync
 
-    vdev/tools.sh -sy
+```sh
+vdev/tools.sh -sy
+```
 
-Urutan wajib, dan urutannya sendiri adalah bagian dari kontrak:
+`git pull --ff-only` pada `void-packages`, lalu menyalin template baru/berubah dari
+`pkg-template/` ke `void-packages/srcpkgs/`. Nama yang disalin dicatat di
+`void-packages/.git/t4n-staged` (di dalam `.git`, jadi tidak mengotori `git status`).
+Template yang kemudian **dihapus** dari `pkg-template/` dibersihkan dari `srcpkgs/` pada
+sync berikutnya; bila namanya ada di upstream Void, resep resmi dipulihkan lewat
+`git checkout`. Pelacakan dimulai sejak sync pertama dengan versi ini — salinan lama
+dari sebelum itu harus dibersihkan manual (`git -C void-packages status`).
 
-    fix_revert            → pulihkan file di FIX_MUTABLE ke kondisi upstream
-    git pull --ff-only    → tidak macet karena working tree bersih
-    _staged_prune         → buang salinan template yang sudah dihapus
-    salin template        → pkg-template/ → void-packages/srcpkgs/
-    fix_run_all           → apply ulang SEMUA FIX.sh (fase sync)
+Nama paket yang masuk ke operasi path divalidasi oleh `pkg_safe` (`name_safe` ditambah
+"tidak diawali `.` atau `-`"); nama tidak aman ditolak dengan error. `-b` memvalidasi
+semua nama dan keberadaan template **sebelum** clone/bootstrap `void-packages`.
 
-`fix_revert` sebelum pull itu wajib: `common/shlibs` adalah file tracked upstream,
-dan `git pull --ff-only` menolak jalan kalau file itu kotor. `fix_run_all` sesudah
-copy juga wajib: setelah revert, pohon build kembali pristine, jadi kalau tidak
-di-apply ulang maka (a) `xbps-src pkg` manual gagal pkglint, dan (b) paket lain
-yang butuh SONAME paket tetangga ikut gagal — misalnya `iaito` yang memerlukan
-`libr_anal.so.6.2.6` punya `radare2`, padahal `tpl_stage iaito` tidak menyentuh
-`FIX.sh` radare2.
+### Upload
 
-`fix_run_all` dijalankan **setelah** loop copy supaya kalau `FIX.sh`-nya sendiri
-ikut diperbarui dari repo, yang dijalankan versi baru. Kegagalan `FIX.sh` di fase
-sync hanya `warn`; sinkronisasi paket lain tetap lanjut.
+```sh
+vdev/tools.sh -u tpkg
+```
 
-Nama yang disalin dicatat di `void-packages/.git/t4n-staged` (di dalam `.git`,
-jadi tidak mengotori `git status`). Template yang kemudian dihapus dari
-`pkg-template/` dibersihkan dari `srcpkgs/` pada sync berikutnya; bila namanya
-ada di upstream Void, resep resmi dipulihkan lewat `git checkout`. Entri
-`common/shlibs` miliknya ikut hilang karena `fix_revert` + `fix_run_all` hanya
-meng-apply paket yang masih ada.
+1. `gh auth status`: belum login → error jelas dan upload/trigger dilewati (exit 1).
+   Lalu cek akses write via `gh api repos/T4n-Labs/repo-t4nos --jq .permissions.push`;
+   kegagalan API dilaporkan apa adanya, tidak dianggap "tanpa izin".
+2. **Punya write:** mencocokkan file `.xbps` di `void-packages/hostdir/binpkgs`
+   dengan `pkgname` + subpackage dan `version_revision` template, mengarahkannya
+   ke tag (`noarch` → semua tag yang didukung; arsitektur di luar `archs` →
+   warning dan dilewati), upload dengan `--clobber`, lalu men-trigger `process.yml`
+   **sekali** dengan daftar tag yang tersentuh.
+3. **Tanpa write:** upload dan trigger dilewati, dengan pemberitahuan bahwa
+   maintainer akan build dan upload setelah PR di-merge.
+4. Dua-duanya tetap menawarkan `git push`, dan menawarkan buka PR kalau `origin`
+   bukan `T4n-Labs/repo-t4nos`. Tawaran aman tanpa TTY (EOF = "tidak") dan tidak
+   mengubah exit code setelah upload sukses.
 
-Nama paket yang masuk ke operasi path divalidasi oleh `pkg_safe` (`name_safe`
-ditambah "tidak diawali `.` atau `-`"); nama tidak aman ditolak dengan error.
-`-b` memvalidasi semua nama dan keberadaan template sebelum clone/bootstrap.
+Subpackage dikenali dari `subpackages=` **dan** fungsi `<nama>_package()` (mis. `radare2-devel_package`); keduanya hanya dibaca, tidak dieksekusi.
 
-Catatan: `git -C void-packages status` akan menampilkan `common/shlibs` sebagai
-modified selama ada paket dengan `FIX.sh`. Itu normal dan tidak bisa dihindari —
-file itu memang wajib diperbarui. Yang dijaga adalah agar pull tidak macet.
+Hanya file yang cocok `version_revision` template yang diupload; build lama di
+`binpkgs` di-skip dengan warning. Template adalah sumber kebenaran, bukan "file
+terbaru di folder". Urutan penting: **edit template → build → upload**.
+
+Meng-upload ulang biner **dengan nama sama** (rebuild tanpa naik `revision`) didukung:
+`--clobber` mengganti `.xbps`, dan CI mendeteksi `.xbps` yang lebih baru dari
+`.sig2`-nya lalu menandatangani ulang. Tetap naikkan `revision` untuk perubahan yang
+harus sampai ke pengguna — klien yang sudah menyimpan file bernama sama di cache tidak
+mengunduhnya lagi.
+
+Biner yang diupload **belum bertanda tangan**. CI yang menandatangani. Ada window
+singkat di mana asset sudah ada tapi `.sig2`-nya belum — jangan umumkan rilis
+sebelum workflow hijau. File `.sig2` lokal (dari kunci Anda sendiri) sengaja tidak
+diupload: tanda tangan dengan kunci berbeda gagal verifikasi di client. CI
+satu-satunya penanda tangan.
 
 ## 7. Pipeline CI/CD
 
@@ -397,10 +415,13 @@ file itu memang wajib diperbarui. Yang dijaga adalah agar pull tidak macet.
 - `schedule` (`23 */6 * * *`) sebagai cadangan; no-op kalau tidak ada yang perlu
   diproses.
 
-Trigger push sengaja tidak ada: upload asset release tidak memicu event apa pun,
-dan event yang dibuat `GITHUB_TOKEN` tidak memicu workflow lain.
-`concurrency: { group: repo-process, cancel-in-progress: false }` membuat run
-antri.
+`process.yml` sengaja tanpa trigger `push`/`pull_request`: upload asset release tidak
+memicu event apa pun, dan event yang dibuat `GITHUB_TOKEN` tidak memicu workflow lain.
+`concurrency: { group: repo-process, cancel-in-progress: false }` membuat run antri.
+
+`test.yml` adalah satu-satunya workflow yang boleh memakai `push`/`pull_request`
+(persetujuan eksplisit; terisolasi dari `process.yml`, `contents: read`, tanpa secret;
+lihat §15).
 
 ### Job
 
@@ -577,16 +598,13 @@ luar itu dijawab 404 walaupun file-nya ada di release.
 - [ ] Template benar: `archs`, `checksum`, konvensi `version` / `revision`
 - [ ] Kalau menyentuh parser: jalankan `expand_archs` pada contoh §4, hasil cocok
 - [ ] Kalau menyentuh `flags_for`: jalankan verifikasi §6, keluaran cocok tabel
+- [ ] `bash tests/run.sh` hijau di lokal, dan job `test` hijau di PR (§15)
 - [ ] Build lokal di host plus minimal satu target cross
 - [ ] `vdev/tools.sh -u <pkg>` → workflow ter-trigger
 - [ ] Semua job CI hijau (`gh run watch -R T4n-Labs/repo-t4nos`)
 - [ ] `json/<tag>/packages.json` memuat paket dengan `category: xbps` untuk arsitektur yang diharapkan (dan tampil di website)
 - [ ] `xbps-install -S && xbps-install <pkg>` sukses di sistem uji bersih
 - [ ] Versi lama hilang dari release tag (`gh release view <tag>`)
-- [ ] If the package ships a `FIX.sh`: idempotent (run twice, identical result),
-    writes no tracked file outside `FIX_MUTABLE`, does not hardcode the version
-- [ ] `grep -c ' <pkg>-<ver>_<rev>$' void-packages/common/shlibs` is stable before & after `-sy`
-- [ ] If the SONAME was bumped: reverse dependencies revbumped and rebuilt (§14)
 
 ## 11. Troubleshooting
 
@@ -595,6 +613,10 @@ luar itu dijawab 404 walaupun file-nya ada di release.
 | Job `json`: `set: Illegal option -o pipefail` | container menjalankan `sh`; pastikan step itu tetap memakai `shell: bash` (§14) |
 | `::error::… DITOLAK` di job `process` | nama asset ≠ isi paket; asset dibiarkan dan versi lama yang valid tetap dipakai. Upload ulang dengan nama benar, hapus yang salah manual |
 | Client: signature gagal setelah upload ulang nama sama | `.xbps` lebih baru dari `.sig2`; CI menandatangani ulang di run berikutnya — percepat dengan `gh workflow run process.yml -R T4n-Labs/repo-t4nos -f tags=<tag>` |
+| `bash tests/run.sh` gagal di lokal tapi hijau di CI (atau sebaliknya) | cek versi `bash` (≥ 4.4), `python3` (≥ 3.8), dan varian `awk` (mawk vs gawk); jalankan satu suite (`bash tests/run.sh -v vdev`) atau satu uji (`python3 tests/test_process_tag.py ProcessTag.<nama_uji> -v`) — §15 |
+| Job `test` merah di PR | buka log job `test`; tiap kegagalan menyebut berkas dan uji. Kalau `test_invariants` yang gagal, perubahan melanggar `CLAUDE.md` §2 — perbaiki perubahannya, jangan melemahkan tesnya. Suite `docs` merah dengan pesan `tests/` tidak ada → `CLAUDE.md` di repo versi lama |
+| `FIX: <pkg>/FIX.sh belum dipercaya` | normal untuk FIX.sh baru/berubah: tinjau `pkg-template/<pkg>/FIX.sh`, jawab `y` (disimpan per hash). Tanpa terminal pakai `T4N_TRUST_FIX=1` — hanya setelah ditinjau |
+| `tools -s` selesai dengan exit 1 | ada arsitektur yang gagal di-bootstrap; ulangi `tools -s` (yang sudah ada dilewati) |
 | Job musl gagal | paket belum siap musl → tulis archs eksplisit, atau perbaiki build |
 | Build ARM di-skip | `nocross=` di template — wajar, atau adaptasi untuk cross |
 | Build cross berjam-jam | toolchain dibangun dari source; cek `xbps-query -Rs cross-…` dulu (§14) |
@@ -606,36 +628,30 @@ luar itu dijawab 404 walaupun file-nya ada di release.
 | `commit json` warning 3× | branch protection menolak push bot; izinkan Founder + `github-actions` bypass, atau hapus syarat PR |
 | Website basi | indeks belum dibuat ulang; cek job `json` dan `commit` |
 | Domain terlihat bermasalah | jalankan `bash vdev/DNS-check.sh` dan cocokkan dengan §13 |
-| Baris `FIX:` tidak muncul di log | nama file bukan persis `FIX.sh` → `fix_run` no-op diam-diam (§15) |
-| `common/shlibs` membengkak tiap sync | `FIX.sh` tidak idempoten: append tanpa membuang entri lama |
-| `git pull --ff-only` gagal setelah ada `FIX.sh` | file yang dimutasi belum terdaftar di `FIX_MUTABLE` |
-| `XBPS_ALLOW_RESTRICTED` mati sendiri | `etc/conf` masuk `FIX_MUTABLE` → keluarkan (§15) |
-| `SONAME bump detected` / `please update common/shlibs` | entri belum ada; `shlib_provides` bukan pengganti (§14) |
-| Paket lain rusak setelah bump SONAME | revbump + rebuild paket itu (mis. `iaito`) (§14) |
-| `tools.sh` mati total, syntax error | cek `bash -n` per modul, bukan cuma `tools.sh` (§15) |
 
 ## 12. Status Implementasi
-Diperbarui 27 November 2026. Setiap baris "terverifikasi" punya bukti keluaran
+
+Diperbarui 28 November 2026. Setiap baris "terverifikasi" punya bukti keluaran
 perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 
 ### Terverifikasi
+
 | Item | Bukti |
-| --- | --- |
-| `cmd_setup` bootstrap 9 archs + enable restricted | kode + uji manual (27 Nov) |
-| `cmd_update` pull + bootstrap-update 9 archs | kode + uji manual (27 Nov) |
-| `cmd_force` mengikuti pola `cmd_build` dengan flag `-f` | kode + uji manual (27 Nov) |
-| `cmd_clean` dan `cmd_zap` wrapper untuk xbps-src | kode (27 Nov) |
-| flags_for benar untuk 9 target dari host x86_64; x86_64-musl, i686, aarch64 dicek lewat override HOST_ARCH | keluaran uji (25 Nov), cocok tabel §6 |
-| Signing berjalan — tag punya .xbps + .sig2 + <tag>-repodata | screenshot Releases (tpkg-1.1.0_1, lalu _2) (24 Nov) |
-| FINGERPRINT di setup.sh = MD5 blob keys/key.pem.pub | dihitung ulang (25 Nov) |
-| json/<tag>/packages.json ×9 sudah ter-commit CI | ls json/* |
-| .github/workflows/ = 3 file; vdev/src/ = 7 modul | ls -1 |
-| process.yml = 4 job; step json memakai shell: bash; permissions per job; action dipin SHA | grep + yaml.safe_load |
-| Parser Bash/awk ≡ Python (field dan archs), tanpa glob terhadap cwd | uji paritas 56 kasus (25 Nov) |
-| process-tag.sh: upload ulang nama sama, versi baru ditolak, run lanjutan tanpa churn, .sig2 yatim | harness stub (gh/xbps-* palsu), 25 Nov |
-| Perbaikan vdev/ (route_tags, menu 08/09, urutan validasi, pkg_safe, git_offer, sync) | uji reproduksi sebelum/sesudah (25 Nov) |
-| bash -n, sh -n, ast.parse, yaml.safe_load, JSON valid | keluaran perintah |
-| Hook `FIX.sh` jalur build (`-b`): `radare2-6.2.6_1` + `radare2-devel` x86_64 terbangun, pkglint lolos | log build (28 Nov) |
+|---|---|
+| `flags_for` benar untuk 9 target dari host `x86_64`; host `x86_64-musl`, `i686`, `aarch64` dicek lewat override `HOST_ARCH` | keluaran uji (25 Nov), cocok tabel §6 |
+| **Signing berjalan** — tag punya `.xbps` + `.sig2` + `<tag>-repodata` | screenshot Releases (`tpkg-1.1.0_1`, lalu `_2`) (24 Nov) |
+| `FINGERPRINT` di `setup.sh` = MD5 blob `keys/key.pem.pub` | dihitung ulang (25 Nov) |
+| `json/<tag>/packages.json` ×9 sudah ter-commit CI | `ls json/*` |
+| `.github/workflows/` = 4 file (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 7 modul; `tests/` = 11 berkas | `ls`, `test_invariants` |
+| `process.yml` = 4 job; step `json` memakai `shell: bash`; `permissions` per job; action dipin SHA | `grep` + `yaml.safe_load` |
+| **`bash tests/run.sh`: 9 suite, 447 pemeriksaan, semuanya lulus** (syntax 44, runner 7, invarian 25, workflow 15, docs 14 [1 dilewati bila `CLAUDE.md` tidak ada di repo], paritas parser 11, gen-json 15, process-tag 26, vdev 290) | keluaran nyata 28 Nov (bash 5.2, python 3.12, mawk 1.3.4, git 2.43) |
+| Parser Bash/awk ≡ Python: kasus tepi `#`/kutip/escape/trim, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, koma/spasi), anti-glob terhadap cwd, resep "beracun" tidak dieksekusi | `tests/test_parser_parity.py` |
+| `process-tag.sh` (stub): re-upload nama sama → re-sign, versi baru gagal verifikasi tidak menghapus versi lama, tanpa churn pada run berikutnya, `.sig2` yatim, tag kosong, berkas tepercaya korup, upload sebelum delete (Invarian 4), `SIGN_KEY` tidak bocor dan berkas kunci dihapus | `tests/test_process_tag.py` |
+| `vdev/` + `setup.sh` (sandbox): guard nama, menu `08`/`09`, validasi sebelum setup, `cmd_setup` (9 masterdir, restricted, exit code), `ensure_env`, `-U`/`-c`/`-z`/`-f`, FIX.sh (trust, env bersih, kegagalan), `cmd_sync` (pemulihan upstream + cadangan), routing `cmd_upload` termasuk `*_package()`, `git_offer`, `setup.sh` | `tests/test_vdev.sh` |
+| `run.sh` membersihkan `/tmp` (juga setelah SIGTERM), tidak menulis ke repo, menghapus token dari lingkungan | `tests/test_runner.py` |
+| Efektivitas tes: 38 mutasi (bug yang pernah ditemukan dan pelanggaran Invarian) disuntikkan ke salinan repo (mutation check) — semuanya membuat suite gagal | skrip sekali pakai di luar repo, 27–28 Nov |
+| `test.yml` valid (`yaml.safe_load`), terpisah dari `process.yml`, `contents: read`, tanpa secret, action dipin SHA | `test_workflows`, `test_invariants` |
+| `bash -n`, `sh -n`, `ast.parse`, `yaml.safe_load`, JSON valid | keluaran perintah |
 
 ### Belum selesai / belum diterapkan
 
@@ -651,10 +667,14 @@ perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 | Tag `armv6l-musl`, `armv7l-musl` | belum ada paket biner → `xbps-install -S` 404 untuk arsitektur itu |
 | `./tools` dan `./vdev/tools` (tanpa `.sh`) | `tools.sh` bisa me-resolve symlink, tetapi symlink-nya tidak ada di repo |
 | Aturan wajib `archs=noarch` | **belum diputuskan** — `tpkg` saat ini tanpa `archs` (§14) |
-| PyYAML di mesin dev | tidak terpasang → pakai probe struktural di §14 |
-| Hook `FIX.sh` jalur sync (`fix_run_all`) end-to-end | kode saja; uji `grep -c` sebelum/sesudah `-sy` (§15) |
-| `FIX.sh` untuk paket selain radare2 | belum ada pengguna lain; kontrak belum diuji lintas paket |
-| `FIX.sh` pada 9 arsitektur | baru x86_64 native yang dijalankan |
+| PyYAML di mesin dev | tidak terpasang → pakai probe struktural di §14 (suite memakai PyYAML hanya bila ada) |
+| `test.yml` di GitHub Actions sungguhan | **belum pernah dijalankan** — baru diuji statis dan lokal; periksa run pertamanya di tab Actions |
+| `shellcheck` | opsional (`T4N_SHELLCHECK=1 bash tests/run.sh syntax`), belum dijalankan (tidak terpasang di sandbox) |
+| Di luar cakupan suite | `DNS-check.sh` (butuh jaringan), `vdev/worker/index.js` (hanya allowlist dan daftar tag, statis), perilaku nyata `xbps-src` / `gh` / `xbps-rindex` |
+| Platform suite | hanya Linux (GNU `stat -c`, `find -printf`); macOS/BSD tidak didukung |
+| `-s` (9 masterdir), `-U`, `-z`, dan `radare2/FIX.sh` terhadap `xbps-src` nyata | **belum**: yang diuji hanya mekanismenya (`xbps-src` palsu, FIX.sh sintetis); `radare2/FIX.sh` baru diperiksa sintaksnya |
+| Cakupan `zap` / penamaan masterdir host | `zap` hanya menghapus masterdir bawaan; penamaan masterdir host di `xbps-src` nyata belum diverifikasi |
+| `flags_for` dari host `i686` untuk target musl menghasilkan `-A i686-musl` (arsitektur yang tidak disediakan Void) | tidak diuji dan tidak diubah; host i686 tidak lazim |
 
 Urutan tersisa: set `VOID_IMAGE_TAG` → verifikasi `--clobber`/`updated_at` di CI nyata →
 `xbps-install -S` di sistem bersih dengan conf **manual ke domain** → hardening
@@ -817,172 +837,85 @@ gh api repos/T4n-Labs/repo-t4nos/actions/workflows --jq '.workflows[]|{name,path
 Baris terakhir memvalidasi sisi GitHub: kalau `process.yml` muncul dengan
 `state: active`, GitHub berhasil mem-parse-nya.
 
-### `common/shlibs` wajib; `shlib_provides` bukan penggantinya
+## 15. Pengujian (lokal dan CI)
 
-    => ERROR: radare2-6.2.6_1: SONAME bump detected: libr_anal.so.5.9.8 -> libr_anal.so.6.2.6
-    => ERROR: radare2-6.2.6_1: please update common/shlibs with this line: "libr_anal.so.6.2.6 radare2-6.2.6_1"
-    => ERROR: radare2-6.2.6_1: all reverse dependencies should also be revbumped ...
-    => ERROR:    iaito-5.9.9_1
-    => ERROR:   in hook() at common/hooks/pre-pkg/99-pkglint.sh:199
-
-`common/shlibs` adalah registry global SONAME → package, dipakai untuk resolusi
-dependensi *dan* pelacakan reverse dependency. Hook `99-pkglint` meng-`grep` pola
-`<soname> <pkgname>-<version>_<revision>` secara harfiah di file itu; kalau tidak
-ada, build ditolak. Menaruh `shlib_provides` di template **tidak** melewati
-pemeriksaan ini — ia hanya menambah metadata *provides*, bukan registry.
-
-Konsekuensi untuk repo ini: mengedit `common/shlibs` itu wajib, dan file itu
-tracked upstream. Karena itu ada `FIX_MUTABLE` + `fix_revert` (§15), bukan
-sekadar skrip manual.
-
-Edit ke `common/shlibs` bersifat **persisten** — secara manual hanya perlu sekali
-per version bump, bukan setiap build. Framework tetap meng-apply ulang setiap
-kali supaya clone baru dan pohon pasca-sync selalu benar.
-
-Baris `all reverse dependencies should also be revbumped` bukan hiasan: paket
-yang menaut ke SONAME lama benar-benar rusak setelah bump. Naikkan `revision`
-paket itu lalu bangun ulang. Kalau paket tersebut tidak ada di `pkg-template/`,
-`-b` menolaknya — tambahkan dulu atau bangun dari `void-packages/srcpkgs/`.
-
-## 15. `FIX.sh` — Hook Per-Paket
-
-Sebagian paket butuh perbaikan **di luar template** agar `xbps-src` mau
-membangunnya. Kasus kanonik: `radare2` menaikkan SONAME, dan hook
-`pre-pkg/99-pkglint` menolak build sampai entri SONAME ada di `common/shlibs`
-(§14). Perbaikan seperti itu tidak bisa ditulis di template. Daripada maintainer
-menjalankan skrip manual setiap kali, tool menyediakan satu aturan umum.
-
-> Kalau sebuah paket punya `pkg-template/<pkg>/FIX.sh`, tool menjalankannya
-> sendiri — sekali per paket, di host, sebelum `xbps-src pkg <pkg>`.
-
-### Kontrak
-
-| Aspek | Aturan |
-| --- | --- |
-| Lokasi | `pkg-template/<pkg>/FIX.sh` — opsional |
-| Nama | persis `FIX.sh`. Nama lain diabaikan **tanpa log apa pun** |
-| Kapan | sekali per paket di `tpl_stage`, sebelum loop arsitektur |
-| Di mana | **host**, bukan di dalam masterdir/chroot |
-| CWD | `$VP/srcpkgs/<pkg>` → path relatif `../../common/shlibs` valid |
-| Interpreter | shebang dihormati; bit executable di-set otomatis pada salinan |
-| Wajib | **idempoten** — dijalankan ulang tiap build, force, dan sync |
-| Exit ≠ 0 | build/force: paket di-skip, `rc=1`. sync: `warn`, lanjut |
-
-Berjalan di host bukan pilihan desain bebas: di dalam chroot, `common/` bisa
-ter-mount read-only, jadi mutasi `common/shlibs` tidak dijamin berhasil.
-
-### Variabel lingkungan
-
-| Variabel | Isi |
-| --- | --- |
-| `T4N_PKG` | nama paket |
-| `T4N_VERSION` | field `version` template (diparse, bukan di-source) |
-| `T4N_REVISION` | field `revision`, default `1` |
-| `T4N_PHASE` | `build` atau `sync` |
-| `T4N_VP` | path absolut `void-packages` |
-| `T4N_TPL` | path absolut `pkg-template` |
-| `T4N_REPO` | path absolut `repo-t4nos` |
-| `T4N_HOST_ARCH` | arsitektur host |
-
-Karena versi dan revisi disuntikkan, `FIX.sh` tidak boleh meng-hardcode keduanya.
-Naik versi upstream cukup mengubah `version=` di template.
-
-### Kapan hook berjalan
-
-| Perintah | `FIX.sh` | Cakupan | Bila gagal |
-| --- | : ---: | --- | --- |
-| `-s` / `--setup` | tidak | belum ada yang ter-stage | — |
-| `-sy` / `--sync` | ya, pasca-copy | **semua** paket ter-stage | `warn`, sync lanjut |
-| `-b` / `--build` | ya, di `tpl_stage` | paket yang dibangun | skip paket, `rc=1` |
-| `-f` / `--force` | ya, di `tpl_stage` | paket yang di-force | skip paket, `rc=1` |
-| `-U` / `--update` | tidak | tidak menyentuh file tracked | — |
-| `-c` / `-z` | tidak | tidak menyentuh file tracked | — |
-| `-u` / `--upload` | tidak | tidak membangun | — |
-
-### `FIX_MUTABLE`
-
-`FIX_MUTABLE=(common/shlibs)` di `src/common.sh` adalah daftar file tracked
-upstream yang boleh dimutasi `FIX.sh`. `fix_revert` memulihkan hanya file di
-daftar itu sebelum pull — bukan "semua yang kotor".
-
-⚠️ **Jangan masukkan `etc/conf`.** `cmd_setup` menulis
-`XBPS_ALLOW_RESTRICTED=yes` ke sana; kalau ikut dipulihkan, restricted mati lagi.
-Itu sebabnya daftarnya allowlist eksplisit, bukan sapuan `git checkout -- .`.
-
-Kalau sebuah `FIX.sh` mengubah file tracked lain, daftarkan dulu. Tanpa itu,
-`git pull --ff-only` pada `-sy` berikutnya gagal dengan
-*"Your local changes would be overwritten by merge"*.
-
-### Batasan yang harus diterima
-
-- **Sekali per paket, bukan per arch.** Untuk SONAME ini tepat: `libr_anal.so.6.2.6`
-  sama di semua arsitektur. Kalau suatu saat ada perbaikan yang harus tahu target
-  arch (mis. patch khusus musl), kontrak ini **tidak cukup** — jangan dipaksa
-  masuk `FIX.sh`, buat hook terpisah.
-- **Kerja berat dilarang di jalur tanpa guard.** Karena hook juga jalan tiap
-  sync, jangan taruh download/generate/compile di situ. Kalau memang perlu:
-
-      [ "${T4N_PHASE:-build}" = build ] || exit 0
-
-- **Idempotensi wajib keras.** `fix_revert` hanya memulihkan file di
-  `FIX_MUTABLE`. `FIX.sh` yang append tanpa membuang entri lama akan membuat
-  `common/shlibs` membengkak setiap sync.
-
-### Contoh: `pkg-template/radare2/FIX.sh`
+Suite resmi ada di `tests/` dan dijalankan dengan satu perintah yang sama di laptop
+maupun di GitHub Actions:
 
 ```sh
-#!/bin/sh
-# FIX.sh — radare2: daftarkan SONAME ke common/shlibs.
-# Wajib: hook pre-pkg/99-pkglint menolak build kalau entri tidak ada (§14).
-# Idempoten: entri lama milik radare2 dibuang, lalu ditulis ulang.
-set -eu
-
-# fallback supaya bisa juga dijalankan manual dari folder ini
-: "${T4N_PKG:=radare2}"
-: "${T4N_VERSION:=$(sed -n 's/^version=//p' template)}"
-: "${T4N_REVISION:=$(sed -n 's/^revision=//p' template)}"
-map="${T4N_VP:-../..}/common/shlibs"
-pkg="${T4N_PKG}-${T4N_VERSION}_${T4N_REVISION:-1}"
-
-[ -f "$map" ] || { echo "FIX: tidak ada $map" >&2; exit 1; }
-
-sed -i -E '/^(libr_[a-z0-9_]+|libsdb)\.so\.[0-9.]+[[:blank:]]+radare2-/d' "$map"
-for l in core config cons util flag arch asm bin anal lang debug egg bp \
-         search io socket syscall fs magic reg main muta esil; do
-	printf 'libr_%s.so.%s %s\n' "$l" "$T4N_VERSION" "$pkg"
-done >> "$map"
-printf 'libsdb.so.2.6.2 %s\n' "$pkg" >> "$map"
+bash tests/run.sh                  # semua suite (± 20 detik)
+bash tests/run.sh -v               # tampilkan setiap uji yang lulus
+bash tests/run.sh vdev process_tag # hanya suite tertentu
+bash tests/run.sh -l               # daftar suite
+python3 tests/test_process_tag.py ProcessTag.test_prune_happens_after_all_uploads_invariant_4 -v   # satu uji
 ```
 
-24 entri: 23 `libr_*` + `libsdb`. `libsdb` versinya sendiri (`2.6.2`), bukan
-versi radare2 — jangan di-parameterisasi.
+Prasyarat: `bash` ≥ 4.4, `python3` ≥ 3.8 (hanya stdlib), `git`, `tar`, `awk` (mawk dan
+gawk sama-sama didukung; runner Ubuntu CI memakai mawk). Tanpa `pip`, tanpa jaringan,
+tanpa root, tanpa secret. Hanya Linux.
 
-### Verifikasi
+| Suite | Berkas | Yang diuji |
+|---|---|---|
+| `syntax` | `test_syntax.sh` | `bash -n`, `sh -n`, `ast.parse`, `setup.sh` tanpa bashism, tab di YAML |
+| `runner` | `test_runner.py` | `run.sh`: pembersihan `/tmp` (juga setelah SIGTERM), exit code, token dibuang dari lingkungan |
+| `invariants` | `test_invariants.py` | Invarian `CLAUDE.md` §2 secara statis, fingerprint = kunci publik, daftar 9 tag |
+| `workflows` | `test_workflows.py` | pin SHA, `permissions`, trigger, `persist-credentials`, isolasi `test.yml` |
+| `docs` | `test_docs.py` | tautan relatif, paritas ID↔EN, contoh `-b` memakai template yang ada, skema JSON |
+| `parser_parity` | `test_parser_parity.py` | Bash/awk ≡ Python, nilai harapan literal, anti-glob, resep tidak dieksekusi |
+| `gen_json` | `test_gen_json.py` | `version` dari `pkgver`, ukuran asset, `xbps` vs `template`, skema keluaran |
+| `process_tag` | `test_process_tag.py` | `process-tag.sh` dengan stub `gh` / `xbps-*` |
+| `vdev` | `test_vdev.sh` | `vdev/` terintegrasi dengan stub dan `setup.sh` bersandbox |
 
-```bash
-# 1. syntax semua modul (bash -n tools.sh TIDAK memeriksa file yang di-source)
-for f in vdev/tools.sh vdev/src/*.sh; do bash -n "$f" || echo "ERR: $f"; done
+Prinsip:
 
-# 2. hook benar-benar menemukan file-nya
-ls -l pkg-template/*/FIX.sh
+- **Stub, bukan sistem nyata.** `gh`, `xbps-uhelper`, `xbps-rindex`, `bsdtar`, `id`,
+  `xbps-install`, dan `xbps-src` dipalsukan lewat `PATH` di direktori sementara.
+  `setup.sh` hanya dijalankan dengan `CONF_FILE` sementara; tidak ada yang menyentuh `/etc`.
+- **Selalu bersih.** Semua berkas sementara ada di satu direktori yang dihapus `trap`
+  (EXIT/INT/TERM/HUP). Runner menghapus `GH_TOKEN`, `GITHUB_TOKEN`, dan `SIGN_KEY` dari
+  lingkungan serta mengisolasi konfigurasi git. Tidak ada yang ditulis ke repo
+  (`PYTHONDONTWRITEBYTECODE=1`).
+- **Tanpa biner di Git (Invarian 1).** Fixture `.xbps` dibuat saat tes berjalan (tar berisi
+  `props.plist`) dan tidak pernah di-commit.
+- **Resep hanya diparse (Invarian 3).** Tes memakai resep "beracun" (`$(touch …)`,
+  backtick, `; touch …`) untuk membuktikan tidak ada yang dieksekusi.
+- **FIX.sh tidak dieksekusi oleh tes.** Mekanisme trust/env/kegagalan diuji dengan FIX.sh sintetis
+  di direktori sementara; FIX.sh milik repo hanya diperiksa sintaks dan aturan statisnya.
+- **Tiap bug yang diperbaiki punya tes regresi**, dan efektivitas tes divalidasi dengan
+  menyuntikkan kembali bug-bug itu (§12).
 
-# 3. idempotensi: angka harus sama sebelum dan sesudah sync
-grep -c ' radare2-6.2.6_1$' void-packages/common/shlibs   # 24
-./vdev/tools.sh -sy
-grep -c ' radare2-6.2.6_1$' void-packages/common/shlibs   # harus tetap 24
-```
+### CI: `.github/workflows/test.yml`
 
-Hasil yang diharapkan dari `-sy`:
+- **Terpisah** dari `process.yml` (yang memegang `SIGN_KEY`). Trigger: `pull_request`,
+  `push` ke `main` (filter `paths`: `vdev/**`, `.github/workflows/**`, `setup.sh`,
+  `pkg-template/**`, `tests/**`, `keys/**`, `vdocs/**`, `README*.md`, `.gitignore`), dan
+  `workflow_dispatch`. Push ke branch lain tercakup lewat PR.
+- `permissions: contents: read` saja; tanpa `secrets`, tanpa `environment`. Action dipin ke
+  SHA yang sama dengan `process.yml`; `persist-credentials: false`; `timeout-minutes: 10`;
+  `concurrency` membatalkan run lama pada ref yang sama. Satu-satunya perintah:
+  `bash tests/run.sh -v`.
+- `pull_request` dari fork aman: token read-only dan tanpa secret. **Jangan** beralih ke
+  `pull_request_target` atau `workflow_run`; `test_invariants` akan gagal.
+- **Pengecualian Invarian 9:** `push`/`pull_request` hanya untuk `test.yml`. `process.yml` tetap
+  hanya `workflow_dispatch` + `schedule`. Berkas baru di `.github/workflows/` membuat
+  `test_inv9_only_known_workflow_files` gagal sampai daftarnya diperbarui dengan sadar.
 
-    [INFO] FIX: common/shlibs dipulihkan ke upstream
-    [INFO] git pull void-packages...
-    [INFO] FIX: radare2 → FIX.sh (sync)
-    [OK] FIX: radare2 selesai
-    [OK] FIX: 1 script dijalankan
+### Menambah atau mengubah tes
 
-Angka jadi **0** → `fix_run_all` belum dipanggil di `cmd_sync`.
-Angka jadi **48** → `sed` pembuang entri lama tidak jalan.
-Baris `FIX:` tidak muncul sama sekali → nama file bukan `FIX.sh`.
+- Mengubah parser (`template.sh` atau `gen-json.py`) → ubah keduanya dan tambah kasus di
+  `test_parser_parity.py`.
+- Mengubah skema JSON → `test_gen_json.py` dan tabel §7 (dijaga `test_docs.py`).
+- Mengubah alur `process-tag.sh` → skenario di `test_process_tag.py`.
+- Mengubah workflow → `test_workflows.py` / `test_invariants.py`.
+- Jangan melemahkan tes Invarian agar perubahan lolos: perbaiki perubahannya, atau minta
+  persetujuan eksplisit dan ubah `CLAUDE.md` lebih dulu.
+- `shellcheck` bersifat opsional: `T4N_SHELLCHECK=1 bash tests/run.sh syntax`.
+
+### Batas cakupan
+
+Tidak diuji otomatis: `DNS-check.sh` (butuh jaringan), isi `vdev/worker/index.js` selain
+allowlist dan daftar tag, serta perilaku nyata `xbps-src`, `gh`, dan `xbps-rindex` — yang
+terakhir hanya dibuktikan dengan stub sampai ada run CI nyata (§12).
 
 ---
 

@@ -197,6 +197,33 @@ class Invariants(T.TestCase):
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), fp)
 
+    # ── FIX.sh (hook per-paket): kode kontributor yang hanya boleh jalan di host developer ──
+    def test_pkg_template_dirs_hold_only_template_and_optional_fix(self):
+        base = os.path.join(R, "pkg-template")
+        for d in sorted(os.listdir(base)):
+            self.assertLessEqual(set(os.listdir(os.path.join(base, d))), {"template", "FIX.sh"}, d)
+
+    def test_fix_sh_is_never_referenced_by_ci(self):
+        for f in walk():
+            if f.startswith(".github" + os.sep):
+                self.assertNotIn("FIX.sh", rd(*f.split(os.sep)), "CI tidak boleh membaca/menjalankan FIX.sh: %s" % f)
+
+    def test_fix_sh_requires_trust_before_execution_and_scrubs_secrets(self):
+        t = rd("vdev", "src", "env.sh")
+        body = t[t.index("fix_run(){"):t.index("# Pulihkan file yang dimutasi")]
+        self.assertLess(body.index('_fix_trusted "$pkg" "$fix"'), body.index("./FIX.sh"))
+        self.assertIn("_fix_scrub", body)
+        self.assertEqual(t.count("./FIX.sh"), 1, "FIX.sh hanya boleh dieksekusi di satu tempat (fix_run)")
+
+    def test_fix_sh_files_have_shebang_and_strict_mode(self):
+        base = os.path.join(R, "pkg-template")
+        for d in sorted(os.listdir(base)):
+            p = os.path.join(base, d, "FIX.sh")
+            if os.path.isfile(p):
+                t = T.read(p)
+                self.assertTrue(t.startswith("#!/"), "%s: tanpa shebang" % p)
+                self.assertIn("set -e", t, p)
+
     def test_pkg_templates_are_flat_and_named_after_directory(self):
         base = os.path.join(R, "pkg-template")
         for d in sorted(os.listdir(base)):

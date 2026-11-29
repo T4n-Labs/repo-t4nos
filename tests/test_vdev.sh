@@ -36,11 +36,13 @@ mk_tpl() { # <dir-template> <nama> [baris tambahan...]
   { printf 'pkgname=%s\nversion=%s\nrevision=%s\n' "$n" "${V:-1.0}" "${REV:-1}"; [ $# -gt 0 ] && printf '%s\n' "$@"; } > "$d/template"
 }
 mk_vp() { # <dir>  → void-packages palsu (cmd_setup melihatnya "sudah siap")
-  mkdir -p "$1/.git" "$1/srcpkgs" "$1/masterdir-x86_64" "$1/hostdir/binpkgs"
+  mkdir -p "$1/.git" "$1/srcpkgs" "$1/masterdir-x86_64" "$1/hostdir/binpkgs" "$1/etc"
+  echo "XBPS_ALLOW_RESTRICTED=yes" > "$1/etc/conf"
   cat > "$1/xbps-src" <<'XS'
 #!/usr/bin/env bash
 echo "XBPS-SRC $*" >> "$XSRC_LOG"
 if [ -n "${XSRC_FAIL:-}" ]; then case " $* " in *" $XSRC_FAIL "*) exit 1 ;; esac; fi
+if [ "$1" = -A ] && [ "$3" = binary-bootstrap ]; then mkdir -p "masterdir-$2"; fi
 exit 0
 XS
   chmod +x "$1/xbps-src"
@@ -330,5 +332,172 @@ out=$(T_UID=1000 setup update); has "update non-root → minta sudo" "$out" "Jal
 NOX="$TMP/noxbps"; mkdir -p "$NOX"; printf '#!/bin/sh\necho 0\n' > "$NOX/id"; chmod +x "$NOX/id"
 if ( PATH="/usr/bin:/bin" command -v xbps-uhelper >/dev/null 2>&1 ); then echo "  (xbps-uhelper ada di sistem: uji 'xbps tidak ada' dilewati)"
 else out=$(PATH="$NOX:/usr/bin:/bin" CONF_FILE="$TMP/conf5/x" sh "$T4N_REPO/setup.sh" 2>&1); has "tanpa xbps → 'Void/T4n OS saja'" "$out" "Void/T4n OS saja"; fi
+
+# ═════════════════════════════════════════════════════════════════
+section "tpl_subpkgs: subpackage dari subpackages= DAN fungsi <nama>_package()"
+T1="$TMP/sub1"; mkdir -p "$T1"
+cat > "$T1/template" <<'TPLX'
+pkgname=foo
+subpackages="foo-doc ${pkgname}-x"
+# comment_package() { bukan subpackage }
+foo-devel_package() {
+	short_desc+=" - development files"
+}
+  foo-libs_package ()   {
+	:
+}
+bar() { :; }
+TPLX
+eq "subpackages= + *_package(), komentar & fungsi lain diabaikan" "foo-doc foo-x foo-devel foo-libs" "$(vdev_bash 'tpl_subpkgs "$1" foo | xargs' "$T1/template")"
+eq "tanpa subpackage → kosong" "" "$(printf 'pkgname=x\n' > "$T1/t2"; vdev_bash 'tpl_subpkgs "$1" x | xargs' "$T1/t2")"
+mkdir -p "$TMP/poison"; printf 'pkgname=p\nfoo_package() { touch %s/PWNED; }\n' "$TMP/poison" > "$TMP/poison/template"
+vdev_bash 'tpl_subpkgs "$1" p >/dev/null' "$TMP/poison/template"; check "fungsi di template tidak pernah dieksekusi" test ! -e "$TMP/poison/PWNED"
+
+# ═════════════════════════════════════════════════════════════════
+section "cmd_setup: 9 masterdir, restricted, idempoten, kode keluar jujur"
+VPD="$TMP/vp-setup"; mkdir -p "$VPD/.git"; cp "$TMP/vp-b2/xbps-src" "$VPD/xbps-src"
+run_setup() { : > "$XSRC_LOG"; T_VP="$VPD" vdev_bash 'cmd_setup' 2>&1 | strip_ansi; return "${PIPESTATUS[0]}"; }
+out=$(run_setup); rc=$?
+eq "setup pertama rc 0" 0 "$rc"
+eq "9 binary-bootstrap, urut ALL" "$(for a in x86_64 x86_64-musl aarch64 aarch64-musl armv6l armv6l-musl armv7l armv7l-musl i686; do echo "XBPS-SRC -A $a binary-bootstrap"; done)" "$(cat "$XSRC_LOG")"
+eq "XBPS_ALLOW_RESTRICTED=yes ditulis" "XBPS_ALLOW_RESTRICTED=yes" "$(cat "$VPD/etc/conf")"
+out=$(run_setup); rc=$?
+eq "setup kedua: tidak ada bootstrap ulang" 0 "$(count_lines "$XSRC_LOG")"
+eq "…restricted tidak digandakan" 1 "$(grep -c XBPS_ALLOW_RESTRICTED "$VPD/etc/conf")"
+has "…melaporkan 'sudah aktif'" "$out" "sudah aktif"
+printf 'XBPS_CHROOT_CMD=uchroot' > "$VPD/etc/conf"      # tanpa newline akhir
+run_setup >/dev/null
+eq "etc/conf tanpa newline akhir tidak dirusak" $'XBPS_CHROOT_CMD=uchroot\nXBPS_ALLOW_RESTRICTED=yes' "$(cat "$VPD/etc/conf")"
+rm -rf "$VPD/masterdir-aarch64-musl" "$VPD/masterdir-i686"
+out=$(XSRC_FAIL=aarch64-musl run_setup); rc=$?
+eq "satu arsitektur gagal → rc 1 (jujur)" 1 "$rc"
+has "…ringkasan menyebut 1 gagal" "$out" "1 gagal"
+check "…arsitektur lain tetap dibuat (i686)" test -d "$VPD/masterdir-i686"
+
+section "ensure_env: setup penuh TIDAK dipicu bila lingkungan siap"
+VPD="$TMP/vp-env"; mk_vp "$VPD"
+chk() { T_VP="$VPD" vdev_bash 'cmd_setup(){ echo SETUP_DIPANGGIL; }; ensure_env; echo "rc=$?"' 2>&1 | strip_ansi; }
+out=$(chk); lacks "siap (git + masterdir host + restricted) → tanpa setup" "$out" "SETUP_DIPANGGIL"
+rm "$VPD/etc/conf"; out=$(chk); has "restricted hilang → setup" "$out" "SETUP_DIPANGGIL"; echo "XBPS_ALLOW_RESTRICTED=yes" > "$VPD/etc/conf"
+rmdir "$VPD/masterdir-x86_64"; out=$(chk); has "masterdir host hilang → setup" "$out" "SETUP_DIPANGGIL"; mkdir "$VPD/masterdir-x86_64"
+out=$(T_VP="$VPD" vdev_bash 'cmd_setup(){ return 1; }; rm -rf "$VP/.git"; ensure_env; echo "rc=$?"' 2>&1 | strip_ansi)
+has "setup gagal tidak menggagalkan build (rc=0)" "$out" "rc=0"; has "…tetapi memberi peringatan" "$out" "belum sempurna"
+
+section "cmd_update / cmd_clean / cmd_zap"
+VPD="$TMP/vp-upd"; mk_vp "$VPD"; mkdir -p "$VPD/masterdir-i686" "$VPD/masterdir-aarch64"
+: > "$XSRC_LOG"; T_VP="$VPD" vdev_bash 'cmd_update' >/dev/null 2>&1; rc=$?
+eq "update: tiap masterdir yang ADA (bukan hanya host)" $'XBPS-SRC -A x86_64 bootstrap-update\nXBPS-SRC -A aarch64 bootstrap-update\nXBPS-SRC -A i686 bootstrap-update' "$(cat "$XSRC_LOG")"
+eq "update rc 0" 0 "$rc"
+: > "$XSRC_LOG"; XSRC_FAIL=aarch64 T_VP="$VPD" vdev_bash 'cmd_update' >/dev/null 2>&1; rc=$?
+eq "update: satu gagal → rc 1, yang lain tetap jalan" "1|3" "$rc|$(count_lines "$XSRC_LOG")"
+mkdir -p "$TMP/vp-nomd/srcpkgs"; cp "$VPD/xbps-src" "$TMP/vp-nomd/xbps-src"
+T_VP="$TMP/vp-nomd" vdev_bash 'cmd_update' >/dev/null 2>&1; eq "update tanpa masterdir → rc 1" 1 "$?"
+T_VP="$TMP/tidak-ada" vdev_bash 'cmd_update' >/dev/null 2>&1; eq "update tanpa void-packages → rc 1" 1 "$?"
+: > "$XSRC_LOG"; T_VP="$VPD" vdev_bash 'cmd_clean' >/dev/null 2>&1; eq "clean → xbps-src clean" "XBPS-SRC clean" "$(cat "$XSRC_LOG")"
+: > "$XSRC_LOG"; echo n | T_VP="$VPD" vdev_bash 'cmd_zap' >/dev/null 2>&1; rc=$?
+eq "zap: jawab n → dibatalkan (rc 1), xbps-src TIDAK dipanggil" "1|0" "$rc|$(count_lines "$XSRC_LOG")"
+T_VP="$VPD" vdev_bash 'cmd_zap' </dev/null >/dev/null 2>&1; rc=$?; eq "zap: stdin kosong (EOF) = tidak" "1|0" "$rc|$(count_lines "$XSRC_LOG")"
+echo y | T_VP="$VPD" vdev_bash 'cmd_zap' >/dev/null 2>&1; rc=$?; eq "zap: jawab y → xbps-src zap" "0|XBPS-SRC zap" "$rc|$(cat "$XSRC_LOG")"
+: > "$XSRC_LOG"; T_VP="$VPD" vdev_bash 'cmd_zap -y' </dev/null >/dev/null 2>&1; eq "zap -y tanpa tanya" "XBPS-SRC zap" "$(cat "$XSRC_LOG")"
+XSRC_FAIL=zap T_VP="$VPD" vdev_bash 'cmd_zap -y' >/dev/null 2>&1; eq "zap gagal → rc 1" 1 "$?"
+T_VP="$TMP/tidak-ada" vdev_bash 'cmd_zap -y' >/dev/null 2>&1; eq "zap tanpa void-packages → rc 1" 1 "$?"
+
+section "cmd_force: -f, validasi sebelum setup, satu implementasi dengan build"
+TP="$TMP/tpl-f"; VPD="$TMP/vp-f"; mk_vp "$VPD"; mk_tpl "$TP" t1; mk_tpl "$TP" t2 'archs=noarch'
+runf() { : > "$XSRC_LOG"; T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_force "$@"' "$@" 2>&1 | strip_ansi; return "${PIPESTATUS[0]}"; }
+runf t1 -a x86_64 aarch64 >/dev/null; eq "force: -f di setiap build" $'XBPS-SRC -f pkg t1\nXBPS-SRC -f -a aarch64 pkg t1' "$(cat "$XSRC_LOG")"
+runf t2 -a x86_64 i686 >/dev/null; eq "force + noarch → satu build" "XBPS-SRC -f pkg t2" "$(cat "$XSRC_LOG")"
+out=$(runf t1 -a x86_64); has "pesan 'di-force'" "$out" "di-force"
+out=$(T_TPL="$TP" vdev_bash 'set -euo pipefail; cmd_setup(){ echo SETUP_DIPANGGIL; }; cmd_force paket-typo -a x86_64' 2>&1 | strip_ansi)
+lacks "force: typo → setup TIDAK dipanggil" "$out" "SETUP_DIPANGGIL"
+out=$(T_TPL="$TP" vdev_bash 'set -euo pipefail; cmd_setup(){ echo SETUP_DIPANGGIL; }; cmd_force ../x -a x86_64' 2>&1 | strip_ansi); has "force: nama tak aman ditolak" "$out" "tidak aman"
+: > "$XSRC_LOG"; XSRC_FAIL=aarch64 T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_force t1 -a x86_64 aarch64 i686' >/dev/null 2>&1; rc=$?
+eq "force: satu gagal → rc 1, 3 percobaan" "1|3" "$rc|$(count_lines "$XSRC_LOG")"
+rm -rf "$VPD/masterdir-x86_64" "$VPD/etc/conf"
+: > "$XSRC_LOG"; T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_force t1 -a x86_64' >/dev/null 2>&1
+has "force pada lingkungan belum siap → ikut ensure_env (bootstrap)" "$(cat "$XSRC_LOG")" "binary-bootstrap"
+
+# ═════════════════════════════════════════════════════════════════
+section "FIX.sh: hanya jalan bila dipercaya (sha256), env bersih, kegagalan men-skip paket"
+TP="$TMP/tpl-fix"; VPD="$TMP/vp-fix"; mk_vp "$VPD"; mk_tpl "$TP" t9; mk_tpl "$TP" t1
+cat > "$TP/t9/FIX.sh" <<'FX'
+#!/bin/sh
+echo "PKG=$T4N_PKG VER=$T4N_VERSION REV=$T4N_REVISION PHASE=$T4N_PHASE CWD=$(pwd) TOK=${GH_TOKEN:-none}${SIGN_KEY:-}" > "$T4N_VP/marker"
+FX
+runfix() { : > "$XSRC_LOG"; T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_build "$@"' "$@" 2>&1 | strip_ansi; return "${PIPESTATUS[0]}"; }
+out=$(echo n | GH_TOKEN=rahasia runfix t9 -a x86_64); rc=$?
+eq "belum dipercaya + jawab n → build di-skip (rc 1)" "1|0" "$rc|$(count_lines "$XSRC_LOG")"
+check "…FIX.sh TIDAK dijalankan" test ! -e "$VPD/marker"
+has "…pesan 'belum dipercaya' + petunjuk tinjau" "$out" "belum dipercaya"
+out=$(runfix t9 -a x86_64 </dev/null); rc=$?
+eq "stdin kosong (EOF) = tidak dipercaya" "1|0" "$rc|$(count_lines "$XSRC_LOG")"
+out=$(echo y | GH_TOKEN=rahasia SIGN_KEY=kunci runfix t9 -a x86_64); rc=$?
+eq "jawab y → FIX.sh jalan lalu build (rc 0)" "0|XBPS-SRC pkg t9" "$rc|$(cat "$XSRC_LOG")"
+eq "FIX.sh menerima T4N_* dan CWD = srcpkgs/<pkg>, token TIDAK bocor" "PKG=t9 VER=1.0 REV=1 PHASE=build CWD=$VPD/srcpkgs/t9 TOK=none" "$(cat "$VPD/marker")"
+eq "hash tersimpan di .git/t4n-fix-trusted" "1" "$(grep -c ' t9$' "$VPD/.git/t4n-fix-trusted")"
+rm "$VPD/marker"; out=$(runfix t9 -a x86_64 </dev/null); rc=$?
+eq "run kedua: tanpa tanya, FIX.sh jalan lagi" "0|1" "$rc|$(test -f "$VPD/marker" && echo 1 || echo 0)"
+echo '# diubah' >> "$TP/t9/FIX.sh"; rm "$VPD/marker"
+out=$(runfix t9 -a x86_64 </dev/null); rc=$?
+eq "isi FIX.sh berubah → dipercaya ulang (EOF → ditolak)" "1|0" "$rc|$(test -f "$VPD/marker" && echo 1 || echo 0)"
+VPD2="$TMP/vp-fix2"; mk_vp "$VPD2"
+: > "$XSRC_LOG"; T4N_TRUST_FIX=1 T_TPL="$TP" T_VP="$VPD2" vdev_bash 'cmd_build t9 -a x86_64' </dev/null >/dev/null 2>&1; rc=$?
+eq "T4N_TRUST_FIX=1 → jalan tanpa tanya" "0|1" "$rc|$(test -f "$VPD2/marker" && echo 1 || echo 0)"
+check "…dan tidak menyimpan kepercayaan" test ! -s "$VPD2/.git/t4n-fix-trusted"
+printf '#!/bin/sh\nexit 3\n' > "$TP/t9/FIX.sh"
+: > "$XSRC_LOG"; out=$(T4N_TRUST_FIX=1 T_TPL="$TP" T_VP="$VPD2" vdev_bash 'cmd_build t9 t1 -a x86_64' </dev/null 2>&1 | strip_ansi; exit "${PIPESTATUS[0]}"); rc=$?
+eq "FIX.sh gagal → rc 1; paket itu di-skip, paket lain tetap dibangun" "1|XBPS-SRC pkg t1" "$rc|$(cat "$XSRC_LOG")"
+has "…pesan 'FIX: t9 gagal (exit 3)'" "$out" "gagal (exit 3)"
+
+section "cmd_sync + FIX.sh: pulihkan common/shlibs, cadangkan edit manual, terapkan ulang"
+TP="$TMP/tpl-fs"; VPD="$TMP/vp-fs"; mkdir -p "$VPD/common" "$VPD/srcpkgs" "$TP"
+( cd "$VPD" && git init -q . && printf 'libc.so.6 glibc-2.0_1\n' > common/shlibs && git add -A && git -c user.email=t@t -c user.name=t commit -qm init )
+mk_tpl "$TP" t9
+cat > "$TP/t9/FIX.sh" <<'FX'
+#!/bin/sh
+set -eu
+sed -i '/ t9-/d' "$T4N_VP/common/shlibs"
+echo "libt9.so.1 t9-${T4N_VERSION}_${T4N_REVISION}" >> "$T4N_VP/common/shlibs"
+FX
+syncfs() { T4N_TRUST_FIX=1 T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_sync' </dev/null 2>&1 | strip_ansi; }
+out=$(syncfs)
+eq "sync menjalankan FIX.sh (fase sync) → entri ada" "libc.so.6 glibc-2.0_1"$'\n'"libt9.so.1 t9-1.0_1" "$(cat "$VPD/common/shlibs")"
+has "…melaporkan 1 script dijalankan" "$out" "FIX: 1 script dijalankan"
+out=$(syncfs)
+eq "sync berulang idempoten (tidak menggandakan entri)" 1 "$(grep -c libt9 "$VPD/common/shlibs")"
+echo "libmanual.so.1 manual-1_1" >> "$VPD/common/shlibs"
+out=$(syncfs)
+has "edit manual tidak dibuang diam-diam: ada cadangan" "$out" "cadangan diff"
+check "…berkas cadangan memuat edit manual" grep -q libmanual "$VPD"/.git/t4n-fix-backup-*.patch
+eq "…shlibs kembali upstream + FIX diterapkan ulang" "libc.so.6 glibc-2.0_1"$'\n'"libt9.so.1 t9-1.0_1" "$(cat "$VPD/common/shlibs")"
+printf 'libc.so.6 glibc-2.0_1\n' > "$VPD/common/shlibs"; ( cd "$VPD" && git status --porcelain common/shlibs | wc -l | xargs echo -n >/dev/null )
+out=$(T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_sync' </dev/null 2>&1 | strip_ansi); rc=$?
+has "sync tanpa kepercayaan (non-interaktif) → selesai, FIX dilewati dengan peringatan" "$out" "script gagal saat sync"
+rm -rf "$TP/t9"; out=$(syncfs)
+eq "template dihapus → shlibs dipulihkan (fix_revert) & tidak diterapkan lagi" "libc.so.6 glibc-2.0_1" "$(cat "$VPD/common/shlibs")"
+
+section "cmd_upload: subpackage dari <nama>_package() ikut diunggah"
+TP="$TMP/tpl-up2"; VPD="$TMP/vp-up2"; mk_vp "$VPD"; BP="$VPD/hostdir/binpkgs"
+mk_tpl "$TP" t3 'archs=x86_64'; printf 't3-devel_package() {\n\t:\n}\n' >> "$TP/t3/template"
+: > "$BP/t3-1.0_1.x86_64.xbps"; : > "$BP/t3-devel-1.0_1.x86_64.xbps"; : > "$BP/t3-other-1.0_1.x86_64.xbps"; : > "$GH_LOG"
+T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_upload t3 < /dev/null' >/dev/null 2>&1
+ups=$(grep '^release upload' "$GH_LOG")
+has   "t3-devel (dari t3-devel_package) diunggah" "$ups" "t3-devel-1.0_1.x86_64.xbps"
+lacks "paket tak dikenal tidak ikut" "$ups" "t3-other"
+
+section "tools.sh: opsi baru (di salinan sandbox, void-packages palsu)"
+MINI="$TMP/mini"; mkdir -p "$MINI"; cp -r "$T4N_REPO/vdev" "$MINI/vdev"; mkdir -p "$MINI/pkg-template/t1"; mk_tpl "$MINI/pkg-template" t1
+mk_vp "$MINI/void-packages"; mkdir -p "$MINI/void-packages/masterdir-i686"
+tl() { : > "$XSRC_LOG"; bash "$MINI/vdev/tools.sh" "$@" 2>&1 | strip_ansi; return "${PIPESTATUS[0]}"; }
+out=$(tl -h); for o in --setup --sync --update --build --force --clean --zap --upload; do has "usage memuat $o" "$out" "$o"; done
+tl -c >/dev/null; eq "-c → xbps-src clean" "XBPS-SRC clean" "$(cat "$XSRC_LOG")"
+tl --clean >/dev/null; eq "--clean sama" "XBPS-SRC clean" "$(cat "$XSRC_LOG")"
+tl -z -y >/dev/null; eq "-z -y → zap tanpa tanya (argumen diteruskan)" "XBPS-SRC zap" "$(cat "$XSRC_LOG")"
+echo n | tl --zap >/dev/null; rc=$?; eq "--zap tanpa -y → batal" "1|0" "$rc|$(count_lines "$XSRC_LOG")"
+tl -U >/dev/null; eq "-U → bootstrap-update tiap masterdir" $'XBPS-SRC -A x86_64 bootstrap-update\nXBPS-SRC -A i686 bootstrap-update' "$(cat "$XSRC_LOG")"
+tl -f t1 -a x86_64 >/dev/null; eq "-f → xbps-src -f" "XBPS-SRC -f pkg t1" "$(cat "$XSRC_LOG")"
+tl --force t1 -a x86_64 >/dev/null; eq "--force sama" "XBPS-SRC -f pkg t1" "$(cat "$XSRC_LOG")"
+tl -b t1 -a x86_64 >/dev/null; eq "-b tetap tanpa -f" "XBPS-SRC pkg t1" "$(cat "$XSRC_LOG")"
+tl -s >/dev/null; rc=$?; eq "-s: restricted terjaga & 9 masterdir ada (setelah bootstrap palsu)" "9" "$(ls -d "$MINI"/void-packages/masterdir-* | wc -l | tr -d ' ')"
 
 t4n_summary vdev

@@ -32,23 +32,38 @@ cmd_setup(){
         fi
     done
 
-    # 3. Enable restricted packages
-    if ! grep -q "^XBPS_ALLOW_RESTRICTED=yes" "$VP/etc/conf" 2>/dev/null; then
-        mkdir -p "$VP/etc"
-        echo "XBPS_ALLOW_RESTRICTED=yes" >> "$VP/etc/conf"
-        ok "XBPS_ALLOW_RESTRICTED=yes diaktifkan di $VP/etc/conf"
-    else
+    # 3. Enable restricted packages (idempoten; aman bila etc/conf tak berakhir newline)
+    local conf="$VP/etc/conf"
+    if grep -q "^XBPS_ALLOW_RESTRICTED=yes" "$conf" 2>/dev/null; then
         ok "XBPS_ALLOW_RESTRICTED=yes sudah aktif"
+    else
+        mkdir -p "$VP/etc"
+        if [ -s "$conf" ] && [ -n "$(tail -c1 "$conf")" ]; then echo >> "$conf"; fi
+        echo "XBPS_ALLOW_RESTRICTED=yes" >> "$conf"
+        ok "XBPS_ALLOW_RESTRICTED=yes diaktifkan di $conf"
     fi
 
     info "ringkasan setup: $ok_count dibuat, $skip_count sudah ada, $fail_count gagal"
     if [ "$fail_count" -gt 0 ]; then
-        warn "beberapa arsitektur gagal di-bootstrap, tapi setup tetap lanjut"
+        warn "beberapa arsitektur gagal di-bootstrap (ulangi: tools --setup)"
+        return 1
     fi
+    return 0
+}
+
+# Dipakai -b / -f: setup PENUH (9 masterdir) hanya lewat `tools -s`. Di sini cukup bila
+# clone + masterdir host + restricted sudah ada; sisanya di-bootstrap xbps-src saat -A dipakai.
+ensure_env(){
+    if [ -d "$VP/.git" ] && [ -d "$VP/masterdir-$HOST_ARCH" ] \
+       && grep -q "^XBPS_ALLOW_RESTRICTED=yes" "$VP/etc/conf" 2>/dev/null; then
+        return 0
+    fi
+    cmd_setup || warn "setup belum sempurna — lanjut dengan yang ada"
+    return 0
 }
 
 cmd_sync(){
-    [ -d "$VP/.git" ] || cmd_setup
+    [ -d "$VP/.git" ] || cmd_setup || warn "setup belum sempurna — lanjut dengan yang ada"
     fix_revert
     info "git pull void-packages..."
     (cd "$VP" && git pull --ff-only) || warn "pull gagal, lanjut dengan yang ada"
@@ -61,103 +76,29 @@ cmd_sync(){
             rm -rf "${VP:?}/srcpkgs/$name"; cp -a "$d" "$VP/srcpkgs/$name"
             info "sync: $name"; n=$((n+1))
         fi
-    _staged_add "$name"
+        _staged_add "$name"
     done
     fix_run_all
     ok "$n template disinkronkan"
 }
 
 cmd_update(){
-    # Pastikan void-packages sudah di-setup
     if [ ! -d "$VP" ] || [ ! -x "$VP/xbps-src" ]; then
         err "update: void-packages belum di-setup. Jalankan: tools --setup"
         return 1
     fi
-
-    info "Menjalankan xbps-src bootstrap-update di $VP ..."
-    if (cd "$VP" && ./xbps-src bootstrap-update); then
-        ok "bootstrap-update selesai"
-    else
-        warn "bootstrap-update gagal (exit $?), cek log di atas"
-        return 1
+    local arch n=0 bad=0
+    for arch in "${ALL[@]}"; do
+        [ -d "$VP/masterdir-$arch" ] || continue
+        info "bootstrap-update untuk $arch ..."
+        if (cd "$VP" && ./xbps-src -A "$arch" bootstrap-update); then n=$((n+1))
+        else warn "bootstrap-update $arch gagal"; bad=$((bad+1)); fi
+    done
+    if [ $((n + bad)) -eq 0 ]; then
+        err "update: belum ada masterdir. Jalankan: tools --setup"; return 1
     fi
-}
-
-cmd_force(){
-    local pkgs=() req=() r pkg t sup want targets x f
-    local okl="" badl="" noarch=0 rc=0
-    
-    # Parse arguments
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            -a|--arch) shift; while [ $# -gt 0 ] && [[ $1 != -* ]]; do req+=("$1"); shift; done ;;
-            *) pkgs+=("$1"); shift ;;
-        esac
-    done
-    
-    # Jika tidak ada package, tampilkan menu
-    if [ ${#pkgs[@]} -eq 0 ]; then 
-        mapfile -t pkgs < <(menu_pkg)
-    fi
-    [ ${#pkgs[@]} -gt 0 ] || die "tidak ada package"
-    
-    # Validasi semua nama + template dulu
-    for pkg in "${pkgs[@]}"; do
-        pkg_safe "$pkg" || die "nama paket tidak aman: '$pkg'"
-        [ -f "$TPL/$pkg/template" ] || die "template tidak ada: $TPL/$pkg/template"
-    done
-    
-    # Pastikan void-packages sudah di-setup
-    [ -d "$VP" ] || cmd_setup
-    
-    # Proses setiap package
-    for pkg in "${pkgs[@]}"; do
-        mapfile -t sup < <(tpl_supported "$pkg")
-        [ ${#sup[@]} -gt 0 ] || { warn "$pkg: archs kosong setelah ekspansi, skip"; continue; }
-        
-        want=()
-        if [ ${#req[@]} -gt 0 ]; then
-            for r in "${req[@]}"; do
-                mapfile -t -O ${#want[@]} want < <(expand_archs "$r")
-            done
-        else
-            mapfile -t want < <(menu_arch "$pkg")
-        fi
-        
-        targets=()
-        for x in "${want[@]}"; do
-            in_list "${sup[*]}" "$x" || continue
-            in_list "${targets[*]}" "$x" || targets+=("$x")
-        done
-        [ ${#targets[@]} -gt 0 ] || { warn "$pkg: tidak ada irisan arch, skip"; continue; }
-        
-        info "$pkg support : ${sup[*]}"
-        info "$pkg di-force  : ${targets[*]}"
-        tpl_stage "$pkg" || { err "$pkg: FIX.sh gagal — skip"; rc=1; continue; }
-        
-        okl=""; badl=""; noarch=0
-        if tpl_is_noarch "$pkg"; then
-            noarch=1
-            info "$pkg noarch — satu force build untuk ${#targets[@]} tag"
-        fi
-        
-        for x in "${targets[@]}"; do
-            if [ "$noarch" = 1 ] && [ "$x" != "${targets[0]}" ]; then continue; fi
-            f=()
-            mapfile -t f < <(flags_for "$x")
-            info "Force building: xbps-src -f ${f[*]:-} pkg $pkg ($x)"
-            if (cd "$VP" && ./xbps-src -f ${f[@]+"${f[@]}"} pkg "$pkg"); then
-                ok "$pkg $x → $VP/hostdir/binpkgs/"
-                if [ "$noarch" = 1 ]; then okl="${targets[*]}"; else okl="$okl $x"; fi
-            else
-                err "gagal: $pkg $x — lanjut ke arsitektur berikutnya"
-                if [ "$noarch" = 1 ]; then badl="${targets[*]}"; else badl="$badl $x"; fi
-                rc=1
-            fi
-        done
-        build_summary "$pkg" "${okl# }" "${badl# }"
-    done
-    return $rc
+    info "ringkasan update: $n berhasil, $bad gagal"
+    [ "$bad" -eq 0 ]
 }
 
 cmd_clean(){
@@ -171,9 +112,17 @@ cmd_clean(){
     fi
 }
 
+# zap MENGHAPUS masterdir bawaan (host) — bootstrap ulang lama. Konfirmasi dulu (EOF = tidak);
+# `-y`/`--yes` melewati pertanyaan.
 cmd_zap(){
     [ -d "$VP" ] || die "void-packages belum di-setup. Jalankan: tools --setup"
-    
+    local ans=""
+    case "${1:-}" in
+        -y|--yes) ;;
+        *) warn "zap menghapus masterdir bawaan (host $HOST_ARCH); bootstrap ulang butuh waktu lama."
+           read -rp "Lanjut zap? [y/N] " ans || ans=""
+           [[ ${ans,,} == y* ]] || { info "zap dibatalkan"; return 1; } ;;
+    esac
     info "Menjalankan xbps-src zap..."
     if (cd "$VP" && ./xbps-src zap); then
         ok "zap selesai — masterdir dihapus"
@@ -227,13 +176,48 @@ tpl_stage(){
 # ---- FIX.sh: hook per-paket -------------------------------------------------
 # pkg-template/<pkg>/FIX.sh dijalankan SEKALI di host, setelah template disalin,
 # sebelum xbps-src pkg. CWD = $VP/srcpkgs/<pkg>. Wajib idempoten.
+# KEAMANAN: FIX.sh berasal dari pkg-template (kontributor) tetapi jalan LANGSUNG di host
+# developer (tidak di chroot xbps-src, tidak pernah di CI). Karena itu hanya dijalankan
+# bila sha256-nya sudah dipercaya: ditanya sekali per versi isi (tersimpan di
+# $VP/.git/t4n-fix-trusted); isi berubah → ditanya lagi. T4N_TRUST_FIX=1 melewati (tidak disimpan).
+_fix_sha(){
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+	elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
+	fi
+}
+_fix_trust_file(){ printf '%s\n' "$VP/.git/t4n-fix-trusted"; }
+_fix_trusted(){
+	local pkg="$1" fix="$2" h ans="" f
+	[ "${T4N_TRUST_FIX:-0}" = 1 ] && return 0
+	h=$(_fix_sha "$fix")
+	[ -n "$h" ] || { warn "FIX: sha256sum/shasum tidak ada — $pkg tidak bisa diverifikasi (T4N_TRUST_FIX=1 untuk melewati)"; return 1; }
+	f=$(_fix_trust_file)
+	if grep -qxF -- "$h $pkg" "$f" 2>/dev/null; then return 0; fi
+	warn "FIX: $pkg/FIX.sh belum dipercaya (sha256 ${h:0:16}…). Skrip ini jalan di host Anda — tinjau dulu: $TPL/$pkg/FIX.sh"
+	read -rp "Jalankan dan percayai versi ini? [y/N] " ans || ans=""
+	[[ ${ans,,} == y* ]] || return 1
+	[ -d "$VP/.git" ] && printf '%s %s\n' "$h" "$pkg" >> "$f"
+	return 0
+}
+
+# Argumen `env -u NAMA` untuk semua variabel yang tampak rahasia — FIX.sh tidak perlu melihatnya.
+_fix_scrub(){
+	local v
+	for v in $(compgen -e); do
+		case "$v" in *TOKEN*|*SECRET*|*KEY*|*PASSWORD*|*PASSPHRASE*) printf '%s\n%s\n' -u "$v" ;; esac
+	done
+}
+
 fix_run(){
-	local pkg="$1" phase="${2:-build}" t="$TPL/$1/template" fix="$VP/srcpkgs/$1/FIX.sh" v rv rc=0
+	local pkg="$1" phase="${2:-build}" t="$TPL/$1/template" fix="$VP/srcpkgs/$1/FIX.sh" v rv rc=0 scrub=()
 	[ -f "$fix" ] || return 0
+	_fix_trusted "$pkg" "$fix" || { err "FIX: $pkg/FIX.sh tidak dijalankan (belum dipercaya)"; return 1; }
 	v=$(tpl_field "$t" version); rv=$(tpl_field "$t" revision)
 	info "FIX: $pkg → FIX.sh ($phase)"
 	chmod +x "$fix" 2>/dev/null || true
+	mapfile -t scrub < <(_fix_scrub)
 	( cd "$VP/srcpkgs/$pkg" && \
+	  env ${scrub[@]+"${scrub[@]}"} \
 	  T4N_PKG="$pkg" T4N_VERSION="$v" T4N_REVISION="${rv:-1}" T4N_PHASE="$phase" \
 	  T4N_VP="$VP" T4N_TPL="$TPL" T4N_REPO="$REPO_DIR" \
 	  T4N_HOST_ARCH="$HOST_ARCH" ./FIX.sh ) || rc=$?
@@ -244,13 +228,16 @@ fix_run(){
 
 # Pulihkan file yang dimutasi FIX.sh ke kondisi upstream sebelum pull.
 fix_revert(){
-	local f
+	local f bk
 	[ -d "$VP/.git" ] || return 0
 	for f in ${FIX_MUTABLE[@]+"${FIX_MUTABLE[@]}"}; do
 		[ -f "$VP/$f" ] || continue
 		git -C "$VP" diff --quiet -- "$f" 2>/dev/null && continue
+		# jangan buang diam-diam: simpan diff (bisa berisi edit manual Anda, bukan hanya FIX.sh)
+		bk="$VP/.git/t4n-fix-backup-$(date +%Y%m%d-%H%M%S)-${f//\//_}.patch"
+		git -C "$VP" diff -- "$f" > "$bk" 2>/dev/null || true
 		git -C "$VP" checkout -- "$f" 2>/dev/null \
-			&& info "FIX: $f dipulihkan ke upstream" \
+			&& info "FIX: $f dipulihkan ke upstream (cadangan diff: $bk)" \
 			|| warn "FIX: gagal memulihkan $f"
 	done
 	return 0

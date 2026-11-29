@@ -83,7 +83,7 @@ overwrites the configuration file if it already exists.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `T4N_BASE` | `https://repo.t4nlabs.web.id` | Base URL; written as `repository=<T4N_BASE>/<arch>`. Fallback: the release URL (see Troubleshooting) |
+| `T4N_BASE` | `https://repo.t4nlabs.web.id` | Base URL; written as `repository=<T4N_BASE>/<arch>`. Fallback: the GitHub release address (see Troubleshooting) |
 | `CONF_FILE` | `/etc/xbps.d/10-t4nos.conf` | Where the configuration file is written |
 | `T4N_ASSUME_YES` | `0` | `1` runs `xbps-install -S -y` and **skips the fingerprint prompt** |
 
@@ -94,7 +94,7 @@ sudo env T4N_BASE=https://github.com/T4n-Labs/repo-t4nos/releases/download sh se
 sudo env T4N_ASSUME_YES=1 sh setup.sh   # ONLY after verifying the fingerprint yourself
 ```
 
-Without a terminal (CI, a plain pipe) `setup` cannot ask for confirmation and stops,
+Without an interactive screen (e.g. run automatically or through a pipe) `setup` cannot ask for confirmation and stops,
 unless `T4N_ASSUME_YES=1` is set.
 
 ### ⚠️ Verify the Fingerprint (mandatory)
@@ -135,10 +135,10 @@ sudo xbps-install -Su        # update everything (official + T4n OS)
 
 https://repo-web.t4nlabs.web.id/
 
-- **Live search** with highlighting (110 ms debounce)
+- **Live search**: results appear and are highlighted as you type
 - **Architecture tabs** with live package counters
 - **Pagination** for large result sets
-- **Shareable URLs** — state lives in the URL hash: `#q=zvc&arch=x86_64&page=2`
+- **Shareable links** — your search and filters are saved in the page address, e.g. `#q=zvc&arch=x86_64&page=2`
 - **Keyboard shortcuts** — `/` focuses search, `Esc` clears it
 - **One-click copy** of the install command per package
 
@@ -146,8 +146,8 @@ https://repo-web.t4nlabs.web.id/
 
 | Badge | Meaning |
 |---|---|
-| `ready` | Binary exists for that architecture — installable now (`category: xbps` in the index JSON) |
-| `recipe` | Template exists, binary not built yet for that architecture (`category: template`) |
+| `ready` | The package is ready for that architecture — installable now |
+| `recipe` | The recipe exists, but the package has not been built yet for that architecture |
 
 A `recipe` entry is **not** downloadable. It shows up so you can see what is
 coming; wait until it turns `ready`.
@@ -167,16 +167,6 @@ The public key you already imported stays in `/var/db/xbps/keys/`. Delete its
 ---
 
 ## ❓ Troubleshooting
-
-**`ERROR: <package-name>: the RSA signature is not valid!`**
-The package or signature file in the local XBPS cache (`/var/cache/xbps/`) is
-corrupt or was not fully downloaded (e.g. due to a dropped connection). XBPS
-automatically removes the bad file; simply force a fresh download from the server:
-
-```sh
-sudo xbps-remove -O
-sudo xbps-install -S package-name
-```
 
 **`repository is not signed, refusing to continue!`**
 Remote XBPS repositories must be signed. Check that the URL in your `.conf`
@@ -200,8 +190,8 @@ sudo xbps-install -S
 **404 while syncing.**
 There are two possible causes.
 
-1. The endpoint `repo.t4nlabs.web.id/<arch>` (Cloudflare Worker proxy) is not
-   active yet. Use the direct release URL instead:
+1. The main repository address (`repo.t4nlabs.web.id`) is currently unavailable. Use the
+   backup address on GitHub instead:
 
 ```sh
 echo "repository=https://github.com/T4n-Labs/repo-t4nos/releases/download/$(xbps-uhelper arch)" \
@@ -209,14 +199,29 @@ echo "repository=https://github.com/T4n-Labs/repo-t4nos/releases/download/$(xbps
 sudo xbps-install -S
 ```
 
-2. Your architecture/libc has no packages at all yet, so its index
-   (`<arch>-repodata`) has not been created. Nothing to fix on your side; wait for
-   the first package or ask a maintainer.
+2. Your architecture/libc has no packages at all yet, so there is no package list for it.
+   Nothing to fix on your side; wait for the first package or ask a maintainer.
+
+**ERROR: ...: the RSA signature is not valid!**
+This means a package file saved temporarily on your computer (in `/var/cache/xbps/`) is
+damaged or incomplete — usually because the connection dropped while downloading. XBPS
+normally deletes the damaged file by itself. If the same message shows up again, force a
+fresh download:
+
+```sh
+sudo xbps-remove -O                 # clear old downloaded files
+sudo xbps-install -S package-name   # sync again, then install the package again
+```
+
+Still failing? Delete the damaged package file by hand (replace `package-name`):
+`sudo rm /var/cache/xbps/package-name-*`, then run the second command again. If the package
+was only just released, wait a few minutes and try again — new packages must be signed
+before they can be installed.
 
 **Website shows ∅ / empty.**
-CI is still building or the index has not been regenerated. Wait a few minutes
-and reload. The index is produced from templates, so new packages appear before
-their binaries finish building.
+Packages are still being processed, or the list has not been refreshed yet. Wait a few
+minutes and reload. The list is made from package recipes, so a new package can appear
+before it is finished building (the `recipe` badge).
 
 **`i686-musl` is not supported.**
 Correct — that combination is not provided. See the table above.

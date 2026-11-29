@@ -82,7 +82,7 @@ konfigurasi jika sudah ada.
 
 | Variabel | Default | Fungsi |
 |---|---|---|
-| `T4N_BASE` | `https://repo.t4nlabs.web.id` | URL dasar; ditulis sebagai `repository=<T4N_BASE>/<arch>`. Cadangan: URL release (lihat Pemecahan Masalah) |
+| `T4N_BASE` | `https://repo.t4nlabs.web.id` | URL dasar; ditulis sebagai `repository=<T4N_BASE>/<arch>`. Cadangan: alamat rilis GitHub (lihat Pemecahan Masalah) |
 | `CONF_FILE` | `/etc/xbps.d/10-t4nos.conf` | Lokasi berkas konfigurasi yang ditulis |
 | `T4N_ASSUME_YES` | `0` | `1` menjalankan `xbps-install -S -y` dan **melewati konfirmasi fingerprint** |
 
@@ -93,7 +93,7 @@ sudo env T4N_BASE=https://github.com/T4n-Labs/repo-t4nos/releases/download sh se
 sudo env T4N_ASSUME_YES=1 sh setup.sh   # HANYA setelah Anda memverifikasi fingerprint sendiri
 ```
 
-Tanpa terminal (CI, pipe biasa) `setup` tidak bisa meminta konfirmasi dan berhenti,
+Tanpa layar interaktif (mis. dijalankan otomatis atau lewat pipe) `setup` tidak bisa meminta konfirmasi dan berhenti,
 kecuali `T4N_ASSUME_YES=1` diset.
 
 ### ⚠️ Verifikasi Fingerprint (wajib)
@@ -134,10 +134,10 @@ sudo xbps-install -Su        # update semuanya (resmi + T4n OS)
 
 https://repo-web.t4nlabs.web.id/
 
-- **Pencarian langsung** dengan penyorotan (debounce 110 ms)
+- **Pencarian langsung**: hasil muncul dan disorot saat Anda mengetik
 - **Tab arsitektur** dengan penghitung paket langsung
 - **Paginasi** untuk hasil yang banyak
-- **URL yang bisa dibagikan** — status disimpan di hash URL: `#q=zvc&arch=x86_64&page=2`
+- **Tautan yang bisa dibagikan** — pencarian dan filter Anda ikut tersimpan di alamat halaman, mis. `#q=zvc&arch=x86_64&page=2`
 - **Pintasan keyboard** — `/` memfokuskan pencarian, `Esc` menghapusnya
 - **Salin satu klik** perintah pemasangan tiap paket
 
@@ -145,8 +145,8 @@ https://repo-web.t4nlabs.web.id/
 
 | Lencana | Arti |
 |---|---|
-| `ready` | Biner tersedia untuk arsitektur itu — bisa dipasang sekarang (`category: xbps` di JSON indeks) |
-| `recipe` | Template ada, biner belum dibangun untuk arsitektur itu (`category: template`) |
+| `ready` | Paket sudah jadi untuk arsitektur itu — bisa dipasang sekarang |
+| `recipe` | Resepnya sudah ada, tetapi paketnya belum dibuat untuk arsitektur itu |
 
 Entri `recipe` **tidak** bisa diunduh. Ia ditampilkan agar Anda tahu apa yang akan
 datang; tunggu sampai berubah menjadi `ready`.
@@ -166,17 +166,6 @@ Kunci publik yang sudah Anda impor tetap berada di `/var/db/xbps/keys/`. Hapus b
 ---
 
 ## ❓ Pemecahan Masalah
-
-
-**`ERROR: ...: the RSA signature is not valid!`**
-File paket atau signature di cache lokal XBPS (`/var/cache/xbps/`) rusak atau tidak
-terunduh sempurna (misalnya karena koneksi terputus). XBPS akan mencoba menghapus file
-rusak tersebut secara otomatis, lalu Anda cukup memaksa unduh ulang dari server:
-
-```sh
-sudo xbps-remove -O
-sudo xbps-install -S nama-paket
-```
 
 **`repository is not signed, refusing to continue!`**
 Repositori XBPS jarak jauh harus bertanda tangan. Periksa bahwa URL di berkas `.conf`
@@ -200,8 +189,8 @@ sudo xbps-install -S
 **404 saat sinkronisasi.**
 Ada dua kemungkinan penyebab.
 
-1. Endpoint `repo.t4nlabs.web.id/<arch>` (proxy Cloudflare Worker) belum aktif. Pakai
-   URL release langsung:
+1. Alamat utama repositori (`repo.t4nlabs.web.id`) sedang tidak bisa dipakai. Pakai
+   alamat cadangan di GitHub:
 
 ```sh
 echo "repository=https://github.com/T4n-Labs/repo-t4nos/releases/download/$(xbps-uhelper arch)" \
@@ -209,14 +198,30 @@ echo "repository=https://github.com/T4n-Labs/repo-t4nos/releases/download/$(xbps
 sudo xbps-install -S
 ```
 
-2. Arsitektur/libc Anda belum punya paket sama sekali, sehingga indeksnya
-   (`<arch>-repodata`) belum dibuat. Tidak ada yang perlu diperbaiki di sisi Anda;
-   tunggu paket pertama atau tanyakan ke maintainer.
+2. Arsitektur/libc Anda belum punya paket sama sekali, jadi daftar paketnya belum ada.
+   Tidak ada yang perlu diperbaiki di sisi Anda; tunggu paket pertama atau tanyakan ke
+   maintainer.
+
+**ERROR: ...: the RSA signature is not valid!**
+Artinya file paket yang tersimpan sementara di komputer Anda (folder `/var/cache/xbps/`)
+rusak atau tidak lengkap — biasanya karena koneksi internet terputus saat mengunduh. XBPS
+biasanya menghapus file rusak itu sendiri. Kalau pesan yang sama muncul lagi, paksa unduh
+ulang:
+
+```sh
+sudo xbps-remove -O                 # bersihkan file unduhan lama
+sudo xbps-install -S nama-paket     # sinkron ulang, lalu pasang paketnya lagi
+```
+
+Masih gagal? Hapus file paket yang rusak secara manual (ganti `nama-paket`):
+`sudo rm /var/cache/xbps/nama-paket-*`, lalu ulangi perintah kedua. Kalau paketnya baru saja
+dirilis, tunggu beberapa menit dan coba lagi — paket baru perlu ditandatangani dulu sebelum
+bisa dipasang.
 
 **Website menampilkan ∅ / kosong.**
-CI masih membangun atau indeks belum dibuat ulang. Tunggu beberapa menit lalu muat
-ulang. Indeks dihasilkan dari template, jadi paket baru muncul sebelum biner-nya
-selesai dibangun.
+Paket masih diproses atau daftar belum diperbarui. Tunggu beberapa menit lalu muat
+ulang. Daftar dibuat dari resep paket, jadi paket baru bisa tampil sebelum paketnya
+selesai dibuat (lencana `recipe`).
 
 **`i686-musl` tidak didukung.**
 Benar — kombinasi itu tidak disediakan. Lihat tabel di atas.

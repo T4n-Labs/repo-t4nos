@@ -21,6 +21,16 @@ for f in .github/workflows/gen-json.py tests/*.py; do
   check "ast.parse $f" python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$f"
 done
 
+section "pkg-template/*/FIX.sh: hanya sintaks (TIDAK dieksekusi)"
+for f in pkg-template/*/FIX.sh; do
+  case "$(head -n1 "$f")" in
+    '#!/bin/sh'*) check "sh -n $f" sh -n "$f" ;;
+    '#!/usr/bin/env bash'*|'#!/bin/bash'*) check "bash -n $f" bash -n "$f" ;;
+    *) fail "$f: shebang tidak dikenal" "$(head -n1 "$f")" ;;
+  esac
+  has "$f: mode ketat (set -e)" "$(cat "$f")" 'set -e'
+done
+
 section "setup.sh tanpa bashism (CLAUDE.md §4)"
 body="$(grep -vE '^[[:space:]]*#' setup.sh)"
 for pat in '\[\[' 'mapfile' 'readarray' '<<<' '\$\{[A-Za-z_]+(,,|\^\^)' '\bfunction [A-Za-z_]' '=\(' 'declare -A' 'local -a'; do

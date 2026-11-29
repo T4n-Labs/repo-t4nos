@@ -46,6 +46,12 @@ tpl_subpkgs(){
     l="${l//\$\{pkgname\}/$2}"; l="${l//\$pkgname/$2}"
     read -ra ws <<< "$l" || true                 # tanpa glob terhadap isi cwd
     for w in ${ws[@]+"${ws[@]}"}; do printf '%s\n' "$w"; done
+    # Void juga mendefinisikan subpackage lewat fungsi `<nama>_package()` tanpa `subpackages=`
+    # (mis. radare2-devel_package) — hanya dibaca awk, tidak dieksekusi.
+    if [ -f "$1" ]; then
+        awk 'match($0, /^[ \t]*[A-Za-z0-9._+-]+_package[ \t]*\(\)/) {
+                 s = $0; sub(/^[ \t]*/, "", s); sub(/_package[ \t]*\(\).*$/, "", s); print s }' "$1"
+    fi
     return 0
 }
 

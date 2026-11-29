@@ -7,3 +7,5 @@ key.pem
 *-repodata
 index.plist
 assets.json
+__pycache__/
+*.pyc

@@ -86,6 +86,28 @@ class Docs(T.TestCase):
             for s in ("T4N_BASE", "CONF_FILE", "T4N_ASSUME_YES", "setup.sh update", "sudo env"):
                 self.assertIn(s, t, "%s tidak mendokumentasikan %s" % (f, s))
 
+    def test_dev_docs_cover_fix_sh_and_new_commands(self):
+        for f in ("vdocs/ID/DEV.md", "vdocs/EN/DEV.md"):
+            t = rd(f)
+            for s in ("FIX.sh", "T4N_TRUST_FIX", "t4n-fix-trusted", "--force", "--zap", "--clean", "--update",
+                      "ensure_env", "XBPS_ALLOW_RESTRICTED", "FIX_MUTABLE", "_package()"):
+                self.assertIn(s, t, "%s tidak mendokumentasikan %s" % (f, s))
+
+    def test_user_docs_cover_rsa_signature_error(self):
+        for f, name in (("vdocs/ID/USER.md", "nama-paket"), ("vdocs/EN/USER.md", "package-name")):
+            t = rd(f)
+            for s in ("the RSA signature is not valid", "/var/cache/xbps", "sudo xbps-remove -O",
+                      "sudo xbps-install -S " + name):
+                self.assertIn(s, t, "%s: pemecahan masalah RSA tidak lengkap (%s)" % (f, s))
+
+    def test_user_docs_use_friendly_language(self):
+        bad = [r"Cloudflare", r"\bWorker\b", r"debounce", r"fanout", r"masterdir", r"repodata", r"\bendpoint\b",
+               r"\bproxy\b", r"\bJSON\b", r"category:", r"\bCI\b", r"URL hash", r"hash URL"]
+        for f in ("vdocs/ID/USER.md", "vdocs/EN/USER.md"):
+            t = rd(f)
+            for pat in bad:
+                self.assertNotRegex(t, pat, "%s memakai istilah internal /%s/ (USER docs harus ramah pengguna)" % (f, pat))
+
     def test_user_docs_architecture_tags_complete(self):
         for f in ("vdocs/ID/USER.md", "vdocs/EN/USER.md"):
             t = rd(f)

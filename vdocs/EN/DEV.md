@@ -7,7 +7,7 @@ repository (`repo-site`).
 
 > Source of truth is the code. Where this document and the code disagree, the
 > code wins and the document is fixed. Items not proven by command output are
-> marked "unverified". Status snapshot: 25 November 2026 (§12); GitHub/Cloudflare/website claims date from 22–24 November and were not re-verified.
+> marked "unverified". Status snapshot: 28 November 2026 (§12); GitHub/Cloudflare/website claims date from 22–24 November and were not re-verified.
 
 ## 1. Golden Rules
 
@@ -20,17 +20,9 @@ repository (`repo-site`).
    orphaned index entries rebuilt. Manual edits get overwritten.
 4. **Plan first, delete last.** New repodata + `.sig2` are uploaded before old
    assets are removed, so a client never reads an index pointing at a missing file.
-5. **Templates are never `source`d; `FIX.sh` is executed.** Templates come from
-   third parties and are parsed with `grep`/`sed`/regex only. `FIX.sh` (§15) is
-   the opposite: a script that **runs** on the host. This makes `pkg-template/`
-   a *trusted* zone, not just data. Any PR adding or changing a `FIX.sh` must be
-   reviewed by hand — never auto-merged. The secret-holding job still uses
-   `sparse-checkout: .github/workflows`, so `FIX.sh` **never runs in CI**.
-6. **Mutated upstream files must be registered.** A `FIX.sh` may only modify
-   tracked upstream files listed in `FIX_MUTABLE` (`src/common.sh`). Those files
-   are restored to upstream state before `git pull --ff-only` and re-applied
-   afterwards. `etc/conf` must **never** be listed — it holds
-   `XBPS_ALLOW_RESTRICTED=yes` (§15).
+5. **Templates are never `source`d.** They come from third parties. Parse with
+   `grep`/`sed`/regex. The secret-holding job must not read templates at all —
+   that is why it uses `sparse-checkout: .github/workflows`.
 
 ## 2. Layout
 
@@ -38,14 +30,13 @@ repository (`repo-site`).
 repo-t4nos/
 ├── .github/CODEOWNERS          # NOT PRESENT yet (planned; protection deferred, §12)
 ├── .github/workflows/
-│   ├── process.yml             # the only workflow YAML (4 jobs)
+│   ├── process.yml             # production workflow (4 jobs; HOLDS SECRET)
 │   ├── process-tag.sh          # per-tag: inventory → verify → sign → prune (HOLDS SECRET)
-│   └── gen-json.py             # per-tag: repodata + template → packages.json
+│   ├── gen-json.py             # per-tag: repodata + template → packages.json
+│   └── test.yml                # TEST workflow (contents: read, no secrets) → tests/run.sh
 ├── json/<tag>/packages.json    # ×9, committed back by CI
 ├── keys/key.pem.pub            # the only public key file
-├── pkg-template/<pkg>/         # flat, no category folders
-│   ├── template                # required
-│   └── FIX.sh                  # optional; executed before the build (§15)
+├── pkg-template/<pkg>/template # flat, no category folders (currently: radare2, tpkg, zvc; optional per-package FIX.sh)
 ├── vdev/
 │   ├── tools.sh                # thin dispatcher
 │   ├── DNS-check.sh            # read-only domain/Worker test (§13)
@@ -58,16 +49,25 @@ repo-t4nos/
 │       ├── upload.sh           # release upload + CI trigger
 │       ├── git.sh              # push / pull-request offer
 │       └── search.sh           # `tools search <query>`
+├── tests/                      # official test suite: `bash tests/run.sh` (§15)
+│   ├── run.sh                  # runner for local + CI; trap cleans /tmp
+│   ├── lib.sh · t4n_testlib.py # shared helpers (bash / python)
+│   ├── test_syntax.sh          # bash -n, sh -n, ast.parse, bashisms, YAML tabs
+│   ├── test_runner.py          # run.sh behaviour: cleanup (also on SIGTERM), exit codes
+│   ├── test_invariants.py      # CLAUDE.md §2 invariants (static)
+│   ├── test_workflows.py       # SHA pins, permissions, workflow triggers
+│   ├── test_docs.py            # links, ID↔EN parity, in sync with code
+│   ├── test_parser_parity.py   # Bash/awk ≡ Python (fields, archs, anti-glob)
+│   ├── test_gen_json.py        # gen-json.py (version, size, xbps vs template)
+│   ├── test_process_tag.py     # process-tag.sh via stub gh / xbps-*
+│   └── test_vdev.sh            # vdev/ + setup.sh (sandbox)
 ├── vdocs/{EN,ID}/{DEV,USER}.md
 ├── setup.sh                    # end-user one-liner
 ├── CONTRIBUTING.md / CONTRIBUTING.ID.md   # planned, not present yet
 └── README.md / README.ID.md
 ```
 
-The FIX.sh hook (`fix_run`, `fix_run_all`, `fix_revert`) lives in `env.sh`, **not**
-in a new module. `vdev/src/` still has 7 modules and `tools.sh` is unchanged.
-
-Only `*.yml` in `.github/workflows/` is parsed as a workflow. The `.sh` and `.py`
+Only `*.yml` in `.github/workflows/` (`process.yml`, `test.yml`) is parsed as a workflow. The `.sh` and `.py`
 files there are plain helpers, placed there for two concrete reasons:
 
 - `process-tag.sh` holds the signing logic, so it inherits the CODEOWNERS +
@@ -225,57 +225,21 @@ Conventions:
   build (§14).
 
 ## 6. Developer Workflow
+
 `vdev/tools.sh` is a thin dispatcher; all logic lives in `vdev/src/*.sh`. Those
 modules define functions only — sourcing them has no side effects, so CI and
 Let-X can reuse them safely.
 
-```
-vdev/tools.sh -s              # clone void-packages + binary-bootstrap 9 archs + enable restricted
-vdev/tools.sh -sy             # git pull + copy new/changed templates
-vdev/tools.sh -U              # run xbps-src bootstrap-update for all archs
+```sh
+vdev/tools.sh -s              # clone void-packages + bootstrap 9 architectures + restricted
+vdev/tools.sh -sy             # git pull + copy new/changed templates (+ run FIX.sh)
+vdev/tools.sh -U              # bootstrap-update every existing masterdir
 vdev/tools.sh -b <pkg>        # build
 vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
-vdev/tools.sh -c              # clean build artifacts (xbps-src clean)
-vdev/tools.sh -z              # remove masterdir (xbps-src zap)
+vdev/tools.sh -c              # xbps-src clean
+vdev/tools.sh -z [-y]         # xbps-src zap: delete the host masterdir (asks to confirm)
 vdev/tools.sh -u <pkg>        # upload + trigger CI, then offer push/PR
 ```
-
-### Setup
-`vdev/tools.sh -s` now prepares **all 9 architectures** at once:
-- Clone void-packages (full history)
-- Binary-bootstrap for `x86_64`, `x86_64-musl`, `aarch64`, `aarch64-musl`, `armv6l`, `armv6l-musl`, `armv7l`, `armv7l-musl`, `i686`
-- Automatically enables `XBPS_ALLOW_RESTRICTED=yes` in `$VP/etc/conf`
-
-Existing masterdirs are skipped (not re-bootstrapped).
-
-### Update
-`vdev/tools.sh -U` performs:
-1. `git pull --ff-only` on void-packages
-2. `xbps-src -A <arch> bootstrap-update` for each existing masterdir
-
-### Force Build
-`vdev/tools.sh -f` follows the same pattern as `-b`, but forces a rebuild from scratch:
-
-```
-vdev/tools.sh -f                          # interactive
-vdev/tools.sh -f tpkg zvc                 # several packages
-vdev/tools.sh -f tpkg   -a aarch64       # one architecture
-vdev/tools.sh -f tpkg   -a all           # all supported
-vdev/tools.sh -f zvc    -a 'x86_64*'     # glibc + musl x86_64
-```
-
-The `-f` flag in `xbps-src` forces rebuild even if the package exists in cache. Useful
-for major template changes or retrying after build failures.
-
-Before the architecture loop, `tpl_stage` copies the template and then runs that
-package's `FIX.sh` once (§15). Failure → the package is skipped, `rc=1`, and the
-next package continues.
-
-### Clean & Zap
-- `vdev/tools.sh -c` — runs `xbps-src clean` to remove build artifacts
-  (wrkdir, destdir), but keeps the masterdir
-- `vdev/tools.sh -z` — runs `xbps-src zap` to remove **all masterdirs**.
-  After zap, you need to run `-s` again to re-bootstrap (can take a while)
 
 ### Build
 
@@ -292,9 +256,45 @@ Requested architectures are intersected with the template's `archs`; the
 intersection is printed before building. `noarch` packages build once, on the
 first selected target.
 
-Before the architecture loop, `tpl_stage` copies the template and then runs that
-package's `FIX.sh` once (§15). Failure → the package is skipped, `rc=1`, and the
-next package continues.
+### Setup, update, force, clean, zap
+
+- **`-s` / `--setup`**: clones `void-packages` (full), runs `binary-bootstrap` for **9 architectures**
+  (existing masterdirs are skipped) and writes `XBPS_ALLOW_RESTRICTED=yes` to
+  `void-packages/etc/conf` (idempotent; safe when the file lacks a trailing newline). Exit
+  code **1** if any architecture failed (the others are still processed); run `-s` again to retry.
+- **`-b` / `-f` do not run the full setup.** `ensure_env` only calls `cmd_setup` when the clone,
+  the host masterdir or the restricted flag is missing; masterdirs of other architectures are
+  created by `xbps-src` when `-A` is used (§14). A failing setup is only a warning.
+- **`-U` / `--update`**: `xbps-src -A <arch> bootstrap-update` for every existing masterdir; exit 1 if any
+  failed or no masterdir exists.
+- **`-f` / `--force`**: exactly like `-b` but with `xbps-src -f`. Both share one implementation
+  (`_build_impl`), so validation and behaviour cannot drift apart.
+- **`-c` / `--clean`**: `xbps-src clean`.
+- **`-z` / `--zap` `[-y]`**: `xbps-src zap` deletes the default (host) masterdir; re-bootstrapping is slow, so
+  it asks first (empty stdin = no). `-y` skips the question. Masterdirs of other architectures
+  are untouched.
+
+### FIX.sh (per-package hook)
+
+An optional `pkg-template/<pkg>/FIX.sh` runs **on the host** after the template is copied to
+`srcpkgs/<pkg>` and before `xbps-src pkg`: on `-b`/`-f` (phase `build`) and on `-sy` (phase
+`sync`, for every package that has one). CWD = `void-packages/srcpkgs/<pkg>`; variables:
+`T4N_PKG`, `T4N_VERSION`, `T4N_REVISION`, `T4N_PHASE`, `T4N_VP`, `T4N_TPL`, `T4N_REPO`,
+`T4N_HOST_ARCH`. Must be **idempotent**. Example: `pkg-template/radare2/FIX.sh` registers the
+SONAMEs in `common/shlibs` (the `pre-pkg/99-pkglint` hook rejects the build otherwise).
+
+- **Files it may mutate:** `FIX_MUTABLE` (`common/shlibs`). `-sy` restores it to upstream before
+  `git pull`, then re-applies every FIX.sh. The diff is saved first in
+  `void-packages/.git/t4n-fix-backup-*.patch` (it may hold your own manual edits).
+- **Security:** FIX.sh is written by contributors but runs directly on the host (not in the
+  `xbps-src` chroot, and never in CI). It therefore only runs when its **sha256 is trusted**:
+  asked once per content (`void-packages/.git/t4n-fix-trusted`), changed content → asked again,
+  no terminal = not trusted. `T4N_TRUST_FIX=1` skips the question (not persisted). Environment
+  variables named `*TOKEN*`, `*SECRET*`, `*KEY*`, `*PASSWORD*` are removed before FIX.sh runs.
+  Refused or failing → that package is skipped (exit 1), others continue. **Review FIX.sh in a
+  PR like code**, not like data.
+- CI never reads or runs FIX.sh, and the tests do not execute the repo's own FIX.sh (they only
+  check syntax; the mechanism is tested with synthetic FIX.sh files).
 
 ### Flag selection (`src/env.sh: flags_for`) — fixed and verified 24 Nov 2026
 
@@ -347,42 +347,60 @@ bash -c '. vdev/src/common.sh; . vdev/src/template.sh; . vdev/src/env.sh
 
 ### Sync
 
-    vdev/tools.sh -sy
+```sh
+vdev/tools.sh -sy
+```
 
-Mandatory order — the ordering itself is part of the contract:
+`git pull --ff-only` on `void-packages`, then copies new/changed templates from
+`pkg-template/` into `void-packages/srcpkgs/`. The names copied are recorded in
+`void-packages/.git/t4n-staged` (inside `.git`, so `git status` stays clean). A
+template later **removed** from `pkg-template/` is cleaned out of `srcpkgs/` on the
+next sync; if the name exists upstream in Void, the official recipe is restored via
+`git checkout`. Tracking starts from the first sync with this version — older copies
+from before that must be cleaned manually (`git -C void-packages status`).
 
-    fix_revert            → restore FIX_MUTABLE files to upstream state
-    git pull --ff-only    → proceeds because the working tree is clean
-    _staged_prune         → drop copies of templates that were removed
-    copy templates        → pkg-template/ → void-packages/srcpkgs/
-    fix_run_all           → re-apply EVERY FIX.sh (sync phase)
-
-`fix_revert` before the pull is required: `common/shlibs` is a tracked upstream
-file and `git pull --ff-only` refuses to run while it is dirty. `fix_run_all`
-after the copy is equally required: after the revert the build tree is pristine,
-so without re-applying, (a) a manual `xbps-src pkg` fails pkglint, and (b) other
-packages needing a neighbour's SONAME fail too — e.g. `iaito` requires
-`libr_anal.so.6.2.6` from `radare2`, yet `tpl_stage iaito` never touches
-radare2's `FIX.sh`.
-
-`fix_run_all` runs **after** the copy loop so that if a `FIX.sh` itself was
-updated from the repo, the new version is the one that runs. A `FIX.sh` failure
-during sync only warns; the rest of the sync continues.
-
-Copied names are recorded in `void-packages/.git/t4n-staged` (inside `.git`, so
-`git status` stays clean). A template later removed from `pkg-template/` is
-cleaned out of `srcpkgs/` on the next sync; if the name exists upstream in Void,
-the official recipe is restored via `git checkout`. Its `common/shlibs` entries
-disappear too, because `fix_revert` + `fix_run_all` only re-apply packages that
-still exist.
-
-Package names reaching path operations are validated by `pkg_safe` (`name_safe`
+Package names that reach path operations are validated by `pkg_safe` (`name_safe`
 plus "must not start with `.` or `-`"); unsafe names are rejected with an error.
-`-b` validates every name and template existence before cloning/bootstrapping.
+`-b` validates every name and template existence **before** cloning/bootstrapping
+`void-packages`.
 
-Note: `git -C void-packages status` will show `common/shlibs` as modified for as
-long as some package ships a `FIX.sh`. That is expected and unavoidable — the
-file genuinely must be updated. What is guaranteed is that the pull does not stall.
+### Upload
+
+```sh
+vdev/tools.sh -u tpkg
+```
+
+1. `gh auth status`: not logged in → a clear error, and upload/trigger are skipped
+   (exit 1). Then checks write access via
+   `gh api repos/T4n-Labs/repo-t4nos --jq .permissions.push`; an API failure is
+   reported as such, not mistaken for "no permission".
+2. **With write:** matches `.xbps` files in `void-packages/hostdir/binpkgs`
+   against `pkgname` + subpackages and the template's `version_revision`, routes
+   them to tags (`noarch` → every supported tag; an architecture outside `archs` →
+   warning and skipped), uploads with `--clobber`, then triggers `process.yml`
+   **once** with the list of touched tags.
+3. **Without write:** upload and trigger are skipped, with a notice that a
+   maintainer will build and upload after the PR is merged.
+4. Either way, offers `git push`, and offers to open a PR if `origin` is not
+   `T4n-Labs/repo-t4nos`. The offer is safe without a TTY (EOF = "no") and does not
+   change the exit code after a successful upload.
+
+Subpackages are recognised from `subpackages=` **and** from `<name>_package()` functions (e.g. `radare2-devel_package`); both are only read, never executed.
+
+Only files matching the template's `version_revision` are uploaded; older builds
+in `binpkgs` are skipped with a warning. The template is the source of truth, not
+"the newest file in the folder". Order matters: **edit template → build → upload**.
+
+Re-uploading a binary **with the same name** (rebuild without bumping `revision`) is
+supported: `--clobber` replaces the `.xbps`, and CI detects a `.xbps` newer than its
+`.sig2` and re-signs it. Still bump `revision` for changes that must reach users —
+clients that already cached a file with that name will not download it again.
+
+Uploaded binaries are **unsigned**. CI signs them. There is a short window where
+an asset exists without its `.sig2` — do not announce a release before the
+workflow is green. Local `.sig2` files (from your own key) are deliberately not
+uploaded: a signature made with a different key fails client verification. CI is
+the single signer.
 
 ## 7. CI/CD Pipeline
 
@@ -392,9 +410,12 @@ file genuinely must be updated. What is guaranteed is that the pull does not sta
   `vdev/tools.sh -u` once after all uploads finish.
 - `schedule` (`23 */6 * * *`) as a safety net; a no-op when nothing needs processing.
 
-Push triggers are deliberately absent: uploading a release asset fires no event,
-and events created by `GITHUB_TOKEN` do not trigger other workflows.
-`concurrency: { group: repo-process, cancel-in-progress: false }` queues runs.
+`process.yml` deliberately has no `push`/`pull_request` triggers: uploading a release
+asset fires no event, and events created by `GITHUB_TOKEN` do not trigger other
+workflows. `concurrency: { group: repo-process, cancel-in-progress: false }` queues runs.
+
+`test.yml` is the only workflow allowed to use `push`/`pull_request` (explicit approval;
+isolated from `process.yml`, `contents: read`, no secrets; see §15).
 
 ### Jobs
 
@@ -570,16 +591,13 @@ the same allowlist: anything else gets 404 even if the file exists on the releas
 - [ ] Template correct: `archs`, `checksum`, `version` / `revision` convention
 - [ ] If you touched the parser: run `expand_archs` on the §4 examples, results match
 - [ ] If you touched `flags_for`: run the §6 verification, output matches the table
+- [ ] `bash tests/run.sh` is green locally, and the `test` job is green on the PR (§15)
 - [ ] Local build on the host plus at least one cross target
 - [ ] `vdev/tools.sh -u <pkg>` → workflow triggered
 - [ ] All CI jobs green (`gh run watch -R T4n-Labs/repo-t4nos`)
 - [ ] `json/<tag>/packages.json` lists the package with `category: xbps` for the expected architectures (and it appears on the website)
 - [ ] `xbps-install -S && xbps-install <pkg>` succeeds on a clean test system
 - [ ] Old version gone from the release tag (`gh release view <tag>`)
-- [ ] If the package ships a `FIX.sh`: idempotent (run twice, identical result),
-    writes no tracked file outside `FIX_MUTABLE`, does not hardcode the version
-- [ ] `grep -c ' <pkg>-<ver>_<rev>$' void-packages/common/shlibs` is stable before & after `-sy`
-- [ ] If the SONAME was bumped: reverse dependencies revbumped and rebuilt (§14)
 
 ## 11. Troubleshooting
 
@@ -588,6 +606,10 @@ the same allowlist: anything else gets 404 even if the file exists on the releas
 | `json` job: `set: Illegal option -o pipefail` | container runs `sh`; keep `shell: bash` on that step (§14) |
 | `::error::… REJECTED` in the `process` job | asset name ≠ package contents; the asset is left in place and the valid older version keeps being served. Re-upload under the right name, delete the bad one manually |
 | Client: signature failure after a same-name re-upload | `.xbps` is newer than `.sig2`; CI re-signs on the next run — speed it up with `gh workflow run process.yml -R T4n-Labs/repo-t4nos -f tags=<tag>` |
+| `bash tests/run.sh` fails locally but is green in CI (or vice versa) | check the `bash` (≥ 4.4), `python3` (≥ 3.8) and `awk` flavour (mawk vs gawk); run one suite (`bash tests/run.sh -v vdev`) or one test (`python3 tests/test_process_tag.py ProcessTag.<test_name> -v`) — §15 |
+| `test` job red on a PR | open the `test` job log; every failure names a file and a test. If `test_invariants` fails, the change violates `CLAUDE.md` §2 — fix the change, do not weaken the test. A red `docs` suite saying `tests/` is missing → the repo's `CLAUDE.md` is an old version |
+| `FIX: <pkg>/FIX.sh not trusted` | normal for a new/changed FIX.sh: review `pkg-template/<pkg>/FIX.sh`, answer `y` (stored per hash). Without a terminal use `T4N_TRUST_FIX=1` — only after reviewing |
+| `tools -s` finishes with exit 1 | some architecture failed to bootstrap; run `tools -s` again (existing ones are skipped) |
 | musl job fails | package not musl-ready → list archs explicitly, or fix the build |
 | ARM build skipped | `nocross=` in the template — expected, or adapt for cross |
 | Cross build takes hours | toolchain built from source; check `xbps-query -Rs cross-…` first (§14) |
@@ -599,36 +621,30 @@ the same allowlist: anything else gets 404 even if the file exists on the releas
 | `commit json` warns 3× | branch protection blocks the bot's push; allow Founder + `github-actions` bypass, or drop the PR requirement |
 | Website stale | index not regenerated; check the `json` and `commit` jobs |
 | Domain looks broken | run `bash vdev/DNS-check.sh` and compare with §13 |
-| No `FIX:` line in the log | the file is not named exactly `FIX.sh` → `fix_run` is a silent no-op (§15) |
-| `common/shlibs` grows on every sync | `FIX.sh` is not idempotent: appends without removing old entries |
-| `git pull --ff-only` fails once a `FIX.sh` exists | the mutated file is not registered in `FIX_MUTABLE` |
-| `XBPS_ALLOW_RESTRICTED` turns itself off | `etc/conf` is in `FIX_MUTABLE` → remove it (§15) |
-| `SONAME bump detected` / `please update common/shlibs` | entry missing; `shlib_provides` is not a substitute (§14) |
-| Another package breaks after a SONAME bump | revbump + rebuild it (e.g. `iaito`) (§14) |
-| `tools.sh` dies immediately, syntax error | run `bash -n` per module, not just on `tools.sh` (§15) |
 
 ## 12. Implementation Status
-Updated 27 November 2026. Every "verified" row has command output, sandbox test or
+
+Updated 28 November 2026. Every "verified" row has command output, sandbox test or
 CI log evidence; everything else is marked explicitly.
 
 ### Verified
+
 | Item | Evidence |
-| --- | --- |
-| `cmd_setup` bootstraps 9 archs + enables restricted | code + manual test (27 Nov) |
-| `cmd_update` pulls + bootstrap-updates 9 archs | code + manual test (27 Nov) |
-| `cmd_force` follows `cmd_build` pattern with `-f` flag | code + manual test (27 Nov) |
-| `cmd_clean` and `cmd_zap` wrap xbps-src commands | code (27 Nov) |
-| flags_for correct for the 9 targets from an x86_64 host; x86_64-musl, i686, aarch64 hosts checked by overriding HOST_ARCH | test output (25 Nov), matches the §6 table |
-| Signing works — tags hold .xbps + .sig2 + <tag>-repodata | Releases screenshot (tpkg-1.1.0_1, then _2) (24 Nov) |
-| FINGERPRINT in setup.sh = MD5 of the keys/key.pem.pub blob | recomputed (25 Nov) |
-| json/<tag>/packages.json ×9 already committed by CI | ls json/* |
-| .github/workflows/ = 3 files; vdev/src/ = 7 modules | ls -1 |
-| process.yml = 4 jobs; json step uses shell: bash; per-job permissions; actions pinned to SHAs | grep + yaml.safe_load |
-| Bash/awk ≡ Python parser (fields and archs), no globbing against cwd | parity test, 56 cases (25 Nov) |
-| process-tag.sh: same-name re-upload, rejected newer version, follow-up run without churn, orphan .sig2 | stub harness (fake gh/xbps-*), 25 Nov |
-| vdev/ fixes (route_tags, menu 08/09, validation order, pkg_safe, git_offer, sync) | before/after reproduction tests (25 Nov) |
-| bash -n, sh -n, ast.parse, yaml.safe_load, JSON valid | command output |
-| `FIX.sh` hook, build path (`-b`): `radare2-6.2.6_1` + `radare2-devel` x86_64 built, pkglint passed | build log (28 Nov) |
+|---|---|
+| `flags_for` correct for the 9 targets from an `x86_64` host; `x86_64-musl`, `i686`, `aarch64` hosts checked by overriding `HOST_ARCH` | test output (25 Nov), matches the §6 table |
+| **Signing works** — tags hold `.xbps` + `.sig2` + `<tag>-repodata` | Releases screenshot (`tpkg-1.1.0_1`, then `_2`) (24 Nov) |
+| `FINGERPRINT` in `setup.sh` = MD5 of the `keys/key.pem.pub` blob | recomputed (25 Nov) |
+| `json/<tag>/packages.json` ×9 already committed by CI | `ls json/*` |
+| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 7 modules; `tests/` = 11 files | `ls`, `test_invariants` |
+| `process.yml` = 4 jobs; `json` step uses `shell: bash`; per-job `permissions`; actions pinned to SHAs | `grep` + `yaml.safe_load` |
+| **`bash tests/run.sh`: 9 suites, 447 checks, all passing** (syntax 44, runner 7, invariants 25, workflows 15, docs 14 [1 skipped when `CLAUDE.md` is not in the repo], parser parity 11, gen-json 15, process-tag 26, vdev 290) | real output 28 Nov (bash 5.2, python 3.12, mawk 1.3.4, git 2.43) |
+| Bash/awk ≡ Python parser: edge cases for `#`/quotes/escapes/trimming, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, comma/space), anti-glob against cwd, "poisoned" recipes never executed | `tests/test_parser_parity.py` |
+| `process-tag.sh` (stubs): same-name re-upload → re-sign, a newer version failing verification does not delete the older one, no churn on the next run, orphan `.sig2`, empty tag, corrupt trusted file, upload before delete (Invariant 4), `SIGN_KEY` never leaks and the key file is removed | `tests/test_process_tag.py` |
+| `vdev/` + `setup.sh` (sandboxed): name guards, menu `08`/`09`, validation before setup, `cmd_setup` (9 masterdirs, restricted, exit codes), `ensure_env`, `-U`/`-c`/`-z`/`-f`, FIX.sh (trust, clean env, failures), `cmd_sync` (upstream restore + backup), `cmd_upload` routing incl. `*_package()`, `git_offer`, `setup.sh` | `tests/test_vdev.sh` |
+| `run.sh` cleans `/tmp` (also after SIGTERM), writes nothing into the repo, strips tokens from the environment | `tests/test_runner.py` |
+| Test effectiveness: 38 mutations (previously found bugs and invariant violations) injected into a copy of the repo (mutation check) — every one made the suite fail | one-off script outside the repo, 27–28 Nov |
+| `test.yml` is valid (`yaml.safe_load`), separate from `process.yml`, `contents: read`, no secrets, actions pinned to SHAs | `test_workflows`, `test_invariants` |
+| `bash -n`, `sh -n`, `ast.parse`, `yaml.safe_load`, JSON valid | command output |
 
 ### Outstanding / not applied
 
@@ -644,10 +660,14 @@ CI log evidence; everything else is marked explicitly.
 | Tags `armv6l-musl`, `armv7l-musl` | no binary package yet → `xbps-install -S` 404 for those architectures |
 | `./tools` and `./vdev/tools` (no `.sh`) | `tools.sh` can resolve symlinks, but no such symlinks exist in the repo |
 | Mandatory `archs=noarch` rule | **undecided** — `tpkg` currently has no `archs` (§14) |
-| PyYAML on the dev machine | not installed → use the structural probes in §14 |
-| `FIX.sh` sync path (`fix_run_all`) end-to-end | code only; run the `grep -c` before/after `-sy` test (§15) |
-| `FIX.sh` for packages other than radare2 | no other user yet; contract untested across packages |
-| `FIX.sh` across all 9 architectures | only native x86_64 has been run |
+| PyYAML on the dev machine | not installed → use the structural probes in §14 (the suite uses PyYAML only when present) |
+| `test.yml` on real GitHub Actions | **never run yet** — only tested statically and locally; check its first run in the Actions tab |
+| `shellcheck` | optional (`T4N_SHELLCHECK=1 bash tests/run.sh syntax`), not run (not installed in the sandbox) |
+| Outside the suite's scope | `DNS-check.sh` (needs network), `vdev/worker/index.js` (only the allowlist and tag list, statically), real `xbps-src` / `gh` / `xbps-rindex` behaviour |
+| Suite platform | Linux only (GNU `stat -c`, `find -printf`); macOS/BSD not supported |
+| `-s` (9 masterdirs), `-U`, `-z`, and `radare2/FIX.sh` against a real `xbps-src` | **not yet**: only the mechanics are tested (fake `xbps-src`, synthetic FIX.sh); `radare2/FIX.sh` is only syntax-checked |
+| Scope of `zap` / host masterdir naming | `zap` only deletes the default masterdir; the host masterdir naming in a real `xbps-src` is not verified |
+| `flags_for` from an `i686` host for musl targets yields `-A i686-musl` (an architecture Void does not provide) | not tested and not changed; an i686 host is unusual |
 
 Remaining order: set `VOID_IMAGE_TAG` → verify `--clobber`/`updated_at` in real CI →
 `xbps-install -S` on a clean system with a **manual conf pointing at the domain** →
@@ -810,172 +830,86 @@ gh api repos/T4n-Labs/repo-t4nos/actions/workflows --jq '.workflows[]|{name,path
 The last line validates on GitHub's side: if `process.yml` appears with
 `state: active`, GitHub parsed it successfully.
 
-### `common/shlibs` is mandatory; `shlib_provides` does not replace it
+## 15. Testing (local and CI)
 
-    => ERROR: radare2-6.2.6_1: SONAME bump detected: libr_anal.so.5.9.8 -> libr_anal.so.6.2.6
-    => ERROR: radare2-6.2.6_1: please update common/shlibs with this line: "libr_anal.so.6.2.6 radare2-6.2.6_1"
-    => ERROR: radare2-6.2.6_1: all reverse dependencies should also be revbumped ...
-    => ERROR:    iaito-5.9.9_1
-    => ERROR:   in hook() at common/hooks/pre-pkg/99-pkglint.sh:199
-
-`common/shlibs` is the global SONAME → package registry, used for dependency
-resolution *and* reverse-dependency tracking. The `99-pkglint` hook literally
-greps for `<soname> <pkgname>-<version>_<revision>` in that file; if absent, the
-build is rejected. Putting `shlib_provides` in a template does **not** bypass
-this check — it only adds *provides* metadata, not a registry entry.
-
-Consequence for this repo: editing `common/shlibs` is mandatory, and the file is
-tracked upstream. Hence `FIX_MUTABLE` + `fix_revert` (§15) rather than a
-hand-run script.
-
-An edit to `common/shlibs` is **persistent** — done by hand it is needed once per
-version bump, not on every build. The framework still re-applies it every time so
-that a fresh clone and a post-sync tree are always correct.
-
-The `all reverse dependencies should also be revbumped` line is not decoration:
-packages linked against the old SONAME really are broken after the bump. Bump
-their `revision` and rebuild. If such a package is not in `pkg-template/`, `-b`
-rejects it — add it first, or build from `void-packages/srcpkgs/`.
-
-## 15. `FIX.sh` — Per-Package Hook
-
-Some packages need a fix **outside the template** before `xbps-src` will build
-them. The canonical case: `radare2` bumps its SONAME, and the
-`pre-pkg/99-pkglint` hook rejects the build until the SONAME entry exists in
-`common/shlibs` (§14). Such a fix cannot be expressed in a template. Instead of
-maintainers running a script by hand every time, the tool provides one general rule.
-
-> If a package ships `pkg-template/<pkg>/FIX.sh`, the tool runs it automatically —
-> once per package, on the host, before `xbps-src pkg <pkg>`.
-
-### Contract
-
-| Aspect | Rule |
-| --- | --- |
-| Location | `pkg-template/<pkg>/FIX.sh` — optional |
-| Name | exactly `FIX.sh`. Any other name is ignored **with no log at all** |
-| When | once per package in `tpl_stage`, before the architecture loop |
-| Where | on the **host**, not inside the masterdir/chroot |
-| CWD | `$VP/srcpkgs/<pkg>` → the relative path `../../common/shlibs` is valid |
-| Interpreter | shebang honoured; the executable bit is set on the staged copy |
-| Required | **idempotent** — re-run on every build, force and sync |
-| Exit ≠ 0 | build/force: package skipped, `rc=1`. sync: `warn`, continue |
-
-Running on the host is not an arbitrary choice: inside the chroot `common/` may
-be mounted read-only, so mutating `common/shlibs` is not guaranteed to work.
-
-### Environment variables
-
-| Variable | Content |
-| --- | --- |
-| `T4N_PKG` | package name |
-| `T4N_VERSION` | the template's `version` field (parsed, never sourced) |
-| `T4N_REVISION` | the `revision` field, default `1` |
-| `T4N_PHASE` | `build` or `sync` |
-| `T4N_VP` | absolute path to `void-packages` |
-| `T4N_TPL` | absolute path to `pkg-template` |
-| `T4N_REPO` | absolute path to `repo-t4nos` |
-| `T4N_HOST_ARCH` | host architecture |
-
-Because version and revision are injected, a `FIX.sh` must not hardcode them.
-Bumping the upstream version only requires editing `version=` in the template.
-
-### When the hook runs
-
-| Command | `FIX.sh` | Scope | On failure |
-| --- | : ---: | --- | --- |
-| `-s` / `--setup` | no | nothing staged yet | — |
-| `-sy` / `--sync` | yes, after copy | **every** staged package | `warn`, sync continues |
-| `-b` / `--build` | yes, in `tpl_stage` | the packages being built | skip package, `rc=1` |
-| `-f` / `--force` | yes, in `tpl_stage` | the packages being forced | skip package, `rc=1` |
-| `-U` / `--update` | no | touches no tracked file | — |
-| `-c` / `-z` | no | touches no tracked file | — |
-| `-u` / `--upload` | no | does not build | — |
-
-### `FIX_MUTABLE`
-
-`FIX_MUTABLE=(common/shlibs)` in `src/common.sh` lists the tracked upstream files
-a `FIX.sh` may mutate. `fix_revert` restores only those files before the pull —
-not "everything dirty".
-
-⚠️ **Never add `etc/conf`.** `cmd_setup` writes `XBPS_ALLOW_RESTRICTED=yes` there;
-restoring it would disable restricted again. That is why the list is an explicit
-allowlist rather than a blanket `git checkout -- .`.
-
-If a `FIX.sh` modifies another tracked file, register it first. Otherwise the next
-`-sy` fails at `git pull --ff-only` with *"Your local changes would be overwritten
-by merge"*.
-
-### Accepted limitations
-
-- **Once per package, not per arch.** For SONAMEs this is correct:
-  `libr_anal.so.6.2.6` is identical across architectures. If a future fix needs to
-  know the target arch (e.g. a musl-only patch), this contract is **not
-  sufficient** — do not force it into `FIX.sh`, add a separate hook.
-- **No heavy work on the unguarded path.** Because the hook also runs on every
-  sync, do not put downloads/generation/compilation there. If unavoidable:
-
-      [ "${T4N_PHASE:-build}" = build ] || exit 0
-
-- **Idempotency is a hard requirement.** `fix_revert` only restores files in
-  `FIX_MUTABLE`. A `FIX.sh` that appends without removing its old entries will
-  grow `common/shlibs` on every sync.
-
-### Example: `pkg-template/radare2/FIX.sh`
+The official suite lives in `tests/` and runs with one command that is identical on a
+laptop and in GitHub Actions:
 
 ```sh
-#!/bin/sh
-# FIX.sh — radare2: register SONAMEs in common/shlibs.
-# Required: pre-pkg/99-pkglint rejects the build without these entries (§14).
-# Idempotent: old radare2 entries are removed, then rewritten.
-set -eu
-
-# fallbacks so it can also be run manually from this directory
-: "${T4N_PKG:=radare2}"
-: "${T4N_VERSION:=$(sed -n 's/^version=//p' template)}"
-: "${T4N_REVISION:=$(sed -n 's/^revision=//p' template)}"
-map="${T4N_VP:-../..}/common/shlibs"
-pkg="${T4N_PKG}-${T4N_VERSION}_${T4N_REVISION:-1}"
-
-[ -f "$map" ] || { echo "FIX: $map not found" >&2; exit 1; }
-
-sed -i -E '/^(libr_[a-z0-9_]+|libsdb)\.so\.[0-9.]+[[:blank:]]+radare2-/d' "$map"
-for l in core config cons util flag arch asm bin anal lang debug egg bp \
-         search io socket syscall fs magic reg main muta esil; do
-	printf 'libr_%s.so.%s %s\n' "$l" "$T4N_VERSION" "$pkg"
-done >> "$map"
-printf 'libsdb.so.2.6.2 %s\n' "$pkg" >> "$map"
+bash tests/run.sh                  # every suite (~ 20 seconds)
+bash tests/run.sh -v               # show every passing test
+bash tests/run.sh vdev process_tag # only selected suites
+bash tests/run.sh -l               # list suites
+python3 tests/test_process_tag.py ProcessTag.test_prune_happens_after_all_uploads_invariant_4 -v   # one test
 ```
 
-24 entries: 23 `libr_*` plus `libsdb`. `libsdb` carries its own version (`2.6.2`),
-not radare2's — do not parameterise it.
+Requirements: `bash` ≥ 4.4, `python3` ≥ 3.8 (stdlib only), `git`, `tar`, `awk` (mawk and
+gawk are both supported; the Ubuntu CI runner uses mawk). No `pip`, no network, no root,
+no secrets. Linux only.
 
-### Verification
+| Suite | File | What it tests |
+|---|---|---|
+| `syntax` | `test_syntax.sh` | `bash -n`, `sh -n`, `ast.parse`, `setup.sh` free of bashisms, tabs in YAML |
+| `runner` | `test_runner.py` | `run.sh`: `/tmp` cleanup (also after SIGTERM), exit codes, tokens removed from the environment |
+| `invariants` | `test_invariants.py` | `CLAUDE.md` §2 invariants statically, fingerprint = public key, the 9-tag list |
+| `workflows` | `test_workflows.py` | SHA pins, `permissions`, triggers, `persist-credentials`, `test.yml` isolation |
+| `docs` | `test_docs.py` | relative links, ID↔EN parity, `-b` examples use existing templates, JSON schema |
+| `parser_parity` | `test_parser_parity.py` | Bash/awk ≡ Python, literal expected values, anti-glob, recipes never executed |
+| `gen_json` | `test_gen_json.py` | `version` from `pkgver`, asset sizes, `xbps` vs `template`, output schema |
+| `process_tag` | `test_process_tag.py` | `process-tag.sh` with stub `gh` / `xbps-*` |
+| `vdev` | `test_vdev.sh` | `vdev/` integrated with stubs, and a sandboxed `setup.sh` |
 
-```bash
-# 1. syntax of every module (bash -n tools.sh does NOT check sourced files)
-for f in vdev/tools.sh vdev/src/*.sh; do bash -n "$f" || echo "ERR: $f"; done
+Principles:
 
-# 2. the hook actually finds the file
-ls -l pkg-template/*/FIX.sh
+- **Stubs, not the real system.** `gh`, `xbps-uhelper`, `xbps-rindex`, `bsdtar`, `id`,
+  `xbps-install` and `xbps-src` are faked through `PATH` in a temporary directory.
+  `setup.sh` only ever runs with a temporary `CONF_FILE`; nothing touches `/etc`.
+- **Always clean.** All temporary files live in one directory removed by a `trap`
+  (EXIT/INT/TERM/HUP). The runner strips `GH_TOKEN`, `GITHUB_TOKEN` and `SIGN_KEY` from the
+  environment and isolates git configuration. Nothing is written into the repo
+  (`PYTHONDONTWRITEBYTECODE=1`).
+- **No binaries in Git (Invariant 1).** `.xbps` fixtures are generated while the tests run
+  (a tar holding `props.plist`) and are never committed.
+- **Recipes are only parsed (Invariant 3).** The tests use "poisoned" recipes (`$(touch …)`,
+  backticks, `; touch …`) to prove nothing gets executed.
+- **FIX.sh is not executed by the tests.** The trust/env/failure mechanics are tested with synthetic
+  FIX.sh files in a temporary directory; the repo's own FIX.sh only gets syntax and static checks.
+- **Every fixed bug has a regression test**, and the tests' effectiveness is validated by
+  re-injecting those bugs (§12).
 
-# 3. idempotency: the count must be identical before and after sync
-grep -c ' radare2-6.2.6_1$' void-packages/common/shlibs   # 24
-./vdev/tools.sh -sy
-grep -c ' radare2-6.2.6_1$' void-packages/common/shlibs   # must still be 24
-```
+### CI: `.github/workflows/test.yml`
 
-Expected `-sy` output:
+- **Separate** from `process.yml` (which holds `SIGN_KEY`). Triggers: `pull_request`, `push`
+  to `main` (`paths` filter: `vdev/**`, `.github/workflows/**`, `setup.sh`,
+  `pkg-template/**`, `tests/**`, `keys/**`, `vdocs/**`, `README*.md`, `.gitignore`), and
+  `workflow_dispatch`. Pushes to other branches are covered through PRs.
+- `permissions: contents: read` only; no `secrets`, no `environment`. Actions are pinned to
+  the same SHAs as `process.yml`; `persist-credentials: false`; `timeout-minutes: 10`;
+  `concurrency` cancels older runs on the same ref. The only command is
+  `bash tests/run.sh -v`.
+- `pull_request` from forks is safe: a read-only token and no secrets. **Do not** switch to
+  `pull_request_target` or `workflow_run`; `test_invariants` will fail.
+- **Invariant 9 exception:** `push`/`pull_request` are for `test.yml` only. `process.yml`
+  stays `workflow_dispatch` + `schedule` only. A new file in `.github/workflows/` makes
+  `test_inv9_only_known_workflow_files` fail until the list is updated deliberately.
 
-    [INFO] FIX: common/shlibs dipulihkan ke upstream
-    [INFO] git pull void-packages...
-    [INFO] FIX: radare2 → FIX.sh (sync)
-    [OK] FIX: radare2 selesai
-    [OK] FIX: 1 script dijalankan
+### Adding or changing tests
 
-Count becomes **0** → `fix_run_all` is not called in `cmd_sync`.
-Count becomes **48** → the `sed` that removes old entries is not working.
-No `FIX:` line at all → the file is not named `FIX.sh`.
+- Changing a parser (`template.sh` or `gen-json.py`) → change both and add cases to
+  `test_parser_parity.py`.
+- Changing the JSON schema → `test_gen_json.py` and the §7 table (guarded by `test_docs.py`).
+- Changing the `process-tag.sh` flow → scenarios in `test_process_tag.py`.
+- Changing a workflow → `test_workflows.py` / `test_invariants.py`.
+- Never weaken an invariant test to make a change pass: fix the change, or get explicit
+  approval and amend `CLAUDE.md` first.
+- `shellcheck` is optional: `T4N_SHELLCHECK=1 bash tests/run.sh syntax`.
+
+### Scope limits
+
+Not tested automatically: `DNS-check.sh` (needs network), the contents of
+`vdev/worker/index.js` other than the allowlist and tag list, and real `xbps-src`, `gh` and
+`xbps-rindex` behaviour — the latter is only proven with stubs until there is a real CI run
+(§12).
 
 ---
 
