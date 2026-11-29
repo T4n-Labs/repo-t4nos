@@ -66,6 +66,8 @@ class Runner(T.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("1 dari 1 suite GAGAL", p.stdout)
+        recap = p.stdout.split("DETAIL KEGAGALAN", 1)[-1]
+        self.assertIn("sengaja gagal", recap, "rekap kegagalan harus menyebut uji yang gagal di ekor keluaran")
         self.assertEqual(self.leftovers(), [])
 
     def test_temp_dir_removed_when_killed_midway(self):

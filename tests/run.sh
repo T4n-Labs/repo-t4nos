@@ -77,10 +77,21 @@ declare -A result=()
 fails=0
 for s in "${selected[@]}"; do
   printf '\n══════ suite: %s ══════\n' "$s"
-  if run_suite "$s"; then result[$s]=LULUS; else result[$s]=GAGAL; fails=$((fails + 1)); fi
+  # tee: keluaran tetap mengalir ke layar sekaligus disimpan untuk rekap kegagalan di akhir
+  run_suite "$s" 2>&1 | tee "$T4N_TMP/$s.log"
+  if [ "${PIPESTATUS[0]}" -eq 0 ]; then result[$s]=LULUS; else result[$s]=GAGAL; fails=$((fails + 1)); fi
 done
 
 printf '\n══════ RINGKASAN ══════\n'
 for s in "${selected[@]}"; do printf '  %-14s %s\n' "$s" "${result[$s]}"; done
 if [ "$fails" -eq 0 ]; then echo "SEMUA SUITE LULUS (${#selected[@]})"; exit 0; fi
+
+# Rekap di EKOR log (mudah dibaca di CI): hanya baris kegagalan dari tiap suite yang gagal.
+printf '\n══════ DETAIL KEGAGALAN ══════\n'
+for s in "${selected[@]}"; do
+  [ "${result[$s]}" = GAGAL ] || continue
+  printf '── %s ──\n' "$s"
+  grep -E '^  FAIL |^       |^(FAIL|ERROR): |^[A-Za-z_.]*(Error|Exception)\b' "$T4N_TMP/$s.log" | head -60
+done
+echo
 echo "$fails dari ${#selected[@]} suite GAGAL"; exit 1

@@ -198,10 +198,17 @@ class Invariants(T.TestCase):
         self.assertEqual(m.group(1), fp)
 
     # ── FIX.sh (hook per-paket): kode kontributor yang hanya boleh jalan di host developer ──
-    def test_pkg_template_dirs_hold_only_template_and_optional_fix(self):
-        base = os.path.join(R, "pkg-template")
-        for d in sorted(os.listdir(base)):
-            self.assertLessEqual(set(os.listdir(os.path.join(base, d))), {"template", "FIX.sh"}, d)
+   def test_pkg_template_dirs_have_template_and_fix_sh_only_at_top_level(self):
+       """Direktori paket boleh berisi berkas pendamping Void (patches/, files/, skrip, README) —
+       biner tetap dijaga oleh test_inv1 — tetapi wajib punya `template`, dan FIX.sh hanya
+       dikenali di pkg-template/<pkg>/FIX.sh (bukan di subdirektori)."""
+       base = os.path.join(R, "pkg-template")
+       for d in sorted(os.listdir(base)):
+           self.assertTrue(os.path.isfile(os.path.join(base, d, "template")), "%s tanpa template" % d)
+           for root, _dirs, files in os.walk(os.path.join(base, d)):
+               if "FIX.sh" in files:
+                   self.assertEqual(os.path.normpath(root), os.path.join(base, d),
+                                    "FIX.sh bersarang tidak dikenali: %s" % root)
 
     def test_fix_sh_is_never_referenced_by_ci(self):
         for f in walk():
