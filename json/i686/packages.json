@@ -37,12 +37,27 @@
       "armv7l-musl",
       "i686"
     ],
-    "size": 10398417,
+    "size": 10398403,
     "category": "xbps",
     "desc": "Advanced command line debugger and hexadecimal editor",
     "homepage": "https://www.radare.org",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n <darskevoid@gmail.com>",
+    "license": "LGPL-3.0-only"
+  },
+  {
+    "name": "radare2-devel",
+    "version": "6.2.6",
+    "arch": "i686",
+    "archs": [
+      "i686"
+    ],
+    "size": 302098,
+    "category": "xbps",
+    "desc": "Advanced command line debugger and hexadecimal editor - development files",
+    "homepage": "https://www.radare.org",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
     "license": "LGPL-3.0-only"
   },
   {
