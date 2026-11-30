@@ -2,7 +2,6 @@
 # T4n OS — developer tool. Entry point tipis; logika ada di src/.
 set -euo pipefail
 
-# resolusi symlink, supaya ./tools (root) atau symlink di PATH tetap benar
 _self="${BASH_SOURCE[0]}"
 while [ -L "$_self" ]; do
     _dir="$(cd -P "$(dirname "$_self")" && pwd)"
@@ -21,15 +20,18 @@ unset _m
 usage(){
 cat >&2 <<EOF
   T4n OS developer tool (xbps-src)
-    -s,  --setup              clone void-packages (full) + binary-bootstrap 9 archs + enable restricted
+    -s,  --setup              clone void-packages + bootstrap 9 archs + prep-cross
+    -pc, --prep-cross         siapkan qemu + cross-toolchain (idempoten)
+    -dr, --doctor             diagnosa environment (qemu, cross, masterdir)
     -sy, --sync               git pull + salin template baru/berubah
-    -U,  --update             xbps-src bootstrap-update untuk tiap masterdir yang ada
+    -U,  --update             xbps-src bootstrap-update untuk tiap masterdir
     -b,  --build [pkg...] [-a arch...|all|'x86_64*']
     -f,  --force [pkg...] [-a arch...|all|'x86_64*']  force rebuild (xbps-src -f)
-    -c,  --clean              jalankan xbps-src clean (bersihkan build artifacts)
-    -z,  --zap [-y]           xbps-src zap: hapus masterdir host (minta konfirmasi)
+    -c,  --clean              jalankan xbps-src clean (semua masterdir)
+    -z,  --zap [-y]           xbps-src zap (semua masterdir)
+    -rm, --remove-vp [-y]     hapus TOTAL void-packages (clone + semua masterdir)
     -u,  --upload [pkg...]    upload ke tag + trigger CI, lalu push/PR
-    search <query>       cari template (nama atau deskripsi) + info detail
+    search <query>            cari template (nama atau deskripsi) + info detail
     -h,  --help
 
   Host: $HOST_ARCH
@@ -38,15 +40,18 @@ EOF
 }
 
 case "${1:-}" in
-    -s|--setup)      cmd_setup ;;
-    -sy|--sync)      cmd_sync ;;
-    -U|--update)     cmd_update ;;
-    -b|--build)      shift; cmd_build "$@" ;;
-    -f|--force)      shift; cmd_force "$@" ;;
-    -c|--clean)      cmd_clean ;;
-    -z|--zap)        shift; cmd_zap "$@" ;;
-    -u|--upload)     shift; cmd_upload "$@" ;;
-    search)          shift; cmd_search "$@" ;;
-    -h|--help|"")    usage ;;
+    -s|--setup)       cmd_setup ;;
+    -pc|--prep-cross) cmd_prep_cross ;;
+    -dr|--doctor)     cmd_doctor ;;
+    -sy|--sync)       cmd_sync ;;
+    -U|--update)      cmd_update ;;
+    -b|--build)       shift; cmd_build "$@" ;;
+    -f|--force)       shift; cmd_force "$@" ;;
+    -c|--clean)       cmd_clean ;;
+    -z|--zap)         shift; cmd_zap "$@" ;;
+    -rm|--remove-vp)  shift; cmd_remove_vp "$@" ;;
+    -u|--upload)      shift; cmd_upload "$@" ;;
+    search)           shift; cmd_search "$@" ;;
+    -h|--help|"")     usage ;;
     *) err "opsi tidak dikenal: $1"; usage; exit 1 ;;
 esac

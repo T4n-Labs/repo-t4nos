@@ -1,5 +1,4 @@
 # Menu paket dan arsitektur. Semua tampilan ke STDERR; hanya pilihan ke STDOUT.
-# Nomor paket bersifat GLOBAL lintas halaman, jadi bisa langsung diketik.
 
 menu_pkg(){
     local per=18 cols=3
@@ -17,18 +16,15 @@ menu_pkg(){
 
     while :; do
         start=$(( page * per ))
-        count=$(( total - start ))
-        [ "$count" -le "$per" ] || count=$per
+        count=$(( total - start )); [ "$count" -le "$per" ] || count=$per
         rows=$(( (count + cols - 1) / cols ))
-
         maxlen=0
         for (( li=0; li<count; li++ )); do
             [ ${#all[$((start+li))]} -le "$maxlen" ] || maxlen=${#all[$((start+li))]}
         done
         colw=$(( maxlen + 8 ))
 
-        printf '[+] Template: %d total — halaman %d/%d\n' \
-            "$total" "$((page+1))" "$pages" >&2
+        printf '[+] Template: %d total — halaman %d/%d\n' "$total" "$((page+1))" "$pages" >&2
         for (( r=0; r<rows; r++ )); do
             for (( c=0; c<cols; c++ )); do
                 li=$(( c * rows + r ))
@@ -40,7 +36,9 @@ menu_pkg(){
             printf '\n' >&2
         done
 
-        read -rp "[?] Nomor (pisah spasi) / nama paket / n p q: " ans
+        if ! read -rp "[?] Nomor (pisah spasi) / nama paket / n p q: " ans; then
+            die "stdin ditutup — gunakan: tools -b <pkg> -a all"
+        fi
         case "$ans" in
             q|Q) die "dibatalkan" ;;
             n|N) page=$(( (page + 1) % pages )); continue ;;
@@ -51,7 +49,6 @@ menu_pkg(){
         out=""
         for tok in $ans; do
             if [[ $tok =~ ^[0-9]+$ ]]; then
-                # 10#: paksa desimal ("08"/"09" bukan oktal); panjang dibatasi cegah overflow
                 if [ ${#tok} -le 6 ] && [ "$((10#$tok))" -ge 1 ] && [ "$((10#$tok))" -le "$total" ]; then
                     sel="${all[$((10#$tok - 1))]}"
                 else
@@ -83,13 +80,15 @@ menu_arch(){
     printf '    [%d] all\n' "$(( ${#ALL[@]} + 1 ))" >&2
 
     if in_list "${sup[*]}" "$HOST_ARCH"; then def="$HOST_ARCH"; else def="${sup[0]}"; fi
-    read -rp "[?] Choose (pisah spasi, contoh: 1 3 6) [default: $def]: " ch
+    if ! read -rp "[?] Choose (pisah spasi, contoh: 1 3 6) [default: $def]: " ch; then
+        info "stdin ditutup — pakai default: $def"; printf '%s\n' "$def"; return 0
+    fi
     if [ -z "$ch" ]; then printf '%s\n' "$def"; return 0; fi
 
     local num
     for i in $ch; do
         num=""
-        if [[ "$i" =~ ^[0-9]{1,6}$ ]]; then num=$((10#$i)); fi    # 10#: "08"/"09" bukan oktal
+        if [[ "$i" =~ ^[0-9]{1,6}$ ]]; then num=$((10#$i)); fi
         if { [ -n "$num" ] && [ "$num" -eq "$(( ${#ALL[@]} + 1 ))" ]; } || [ "$i" = all ]; then
             printf '%s\n' "${sup[@]}"; return 0
         fi
@@ -122,12 +121,66 @@ build_summary(){
     printf "${R}[-]${N} %s\n" "${badl:-None}" >&2
 }
 
-# Inti build, dipakai cmd_build dan cmd_force (xbps-src -f) — satu implementasi agar tidak menyimpang.
+# NEW: preflight cross-compile. Gagal cepat dengan pesan jelas SEBELUM xbps-src
+# menunggu 5 menit untuk akhirnya gagal di meson dengan pesan membingungkan.
+_cross_preflight(){
+    local pkg="$1" x="$2"
+
+    # Native / native-32: tidak butuh cross-toolchain
+    target_needs_cross "$x" || return 0
+
+    local md; md="$(masterdir_for_target "$x")"
+    if [ ! -d "$VP/masterdir-$md" ]; then
+        err "$pkg/$x: masterdir-$md tidak ada — jalankan: tools --setup"
+        return 1
+    fi
+
+    # Cross-toolchain harus tersedia di repo host
+    local cpkg; cpkg="$(cross_pkg_for "$x" 2>/dev/null || true)"
+    if [ -n "$cpkg" ] && ! xbps-query -R "$cpkg" >/dev/null 2>&1; then
+        err "$pkg/$x: $cpkg TIDAK ada di repo host"
+        err "  → cek: xbps-query -R $cpkg"
+        err "  → diagnosa: tools --doctor"
+        return 1
+    fi
+
+    # QEMU untuk arch ARM (aarch64/armv6l/armv7l — semua butuh exe_wrapper
+    # karena radare2 pakai subproject yang generate kode saat build)
+    if ! qemu_available_for "$x"; then
+        err "$pkg/$x: qemu-user-static tidak aktif (binfmt_misc)"
+        err "  → sudo xbps-install -S qemu-user-static"
+        err "  → sudo xbps-reconfigure -f qemu-user-static"
+        err "  → atau: sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc"
+        return 1
+    fi
+
+    return 0
+}
+
+_build_one_arch(){
+    local pkg="$1" x="$2" mode="${3:-build}"
+    local xflags=() f=() cmd=() tmp_log ok=0
+    if [ "$mode" = force ]; then xflags=(-f); fi
+    mapfile -t f < <(flags_for "$x")
+    cmd=(./xbps-src ${xflags[@]+"${xflags[@]}"} ${f[@]+"${f[@]}"} pkg "$pkg")
+
+    tmp_log=$(mktemp)
+    if (cd "$VP" && "${cmd[@]}") 2>&1 | tee "$tmp_log"; then
+        ok=1
+    elif grep -q "ninja: error: loading 'build.ninja'" "$tmp_log" 2>/dev/null; then
+        warn "build.ninja tidak ada untuk $pkg/$x — builddir kotor. Clean & retry..."
+        clean_arch_builddir "$x" "$pkg"
+        if (cd "$VP" && "${cmd[@]}") 2>&1 | tee -a "$tmp_log"; then ok=1; fi
+    fi
+    rm -f "$tmp_log"
+    return $(( 1 - ok ))
+}
+
 _build_impl(){
     local mode="$1"; shift
-    local xflags=() verb=dibuild
-    if [ "$mode" = force ]; then xflags=(-f); verb=di-force; fi
-    local pkgs=() req=() r pkg sup want targets x f
+    local verb=dibuild
+    if [ "$mode" = force ]; then verb=di-force; fi
+    local pkgs=() req=() r pkg sup want targets x
     local okl="" badl="" noarch=0 rc=0
 
     while [ $# -gt 0 ]; do
@@ -140,9 +193,8 @@ _build_impl(){
     if [ ${#pkgs[@]} -eq 0 ]; then mapfile -t pkgs < <(menu_pkg); fi
     [ ${#pkgs[@]} -gt 0 ] || die "tidak ada package"
 
-    # Validasi SEMUA nama + template dulu, SEBELUM clone/bootstrap yang berat.
     for pkg in "${pkgs[@]}"; do
-        pkg_safe "$pkg" || die "nama paket tidak aman (harus [A-Za-z0-9._+-], tidak diawali '.' atau '-'): '$pkg'"
+        pkg_safe "$pkg" || die "nama paket tidak aman: '$pkg'"
         [ -f "$TPL/$pkg/template" ] || die "template tidak ada: $TPL/$pkg/template"
     done
 
@@ -150,7 +202,7 @@ _build_impl(){
 
     for pkg in "${pkgs[@]}"; do
         mapfile -t sup < <(tpl_supported "$pkg")
-        [ ${#sup[@]} -gt 0 ] || { warn "$pkg: archs kosong setelah ekspansi, skip"; continue; }
+        [ ${#sup[@]} -gt 0 ] || { warn "$pkg: archs kosong, skip"; continue; }
 
         want=()
         if [ ${#req[@]} -gt 0 ]; then
@@ -170,7 +222,8 @@ _build_impl(){
 
         info "$pkg support : ${sup[*]}"
         info "$pkg $verb : ${targets[*]}"
-        tpl_stage "$pkg" || { err "$pkg: FIX.sh gagal — skip"; rc=1; continue; }
+
+        tpl_stage_copy "$pkg" || { err "$pkg: staging gagal — skip"; rc=1; continue; }
 
         okl=""; badl=""; noarch=0
         if tpl_is_noarch "$pkg"; then
@@ -180,10 +233,20 @@ _build_impl(){
 
         for x in "${targets[@]}"; do
             if [ "$noarch" = 1 ] && [ "$x" != "${targets[0]}" ]; then continue; fi
-            f=()
-            mapfile -t f < <(flags_for "$x")
-            info "Building: xbps-src ${xflags[*]:-} ${f[*]:-} pkg $pkg  ($x)"
-            if (cd "$VP" && ./xbps-src ${xflags[@]+"${xflags[@]}"} ${f[@]+"${f[@]}"} pkg "$pkg"); then
+
+            if ! _cross_preflight "$pkg" "$x"; then
+                if [ "$noarch" = 1 ]; then badl="${targets[*]}"; else badl="$badl $x"; fi
+                rc=1; continue
+            fi
+
+            if ! fix_run "$pkg" build "$x"; then
+                err "FIX: $pkg/$x gagal — skip arch ini"
+                if [ "$noarch" = 1 ]; then badl="${targets[*]}"; else badl="$badl $x"; fi
+                rc=1; continue
+            fi
+
+            info "Building: $pkg ($x) → flags: $(flags_for "$x" | tr '\n' ' ')"
+            if _build_one_arch "$pkg" "$x" "$mode"; then
                 ok "$pkg $x → $VP/hostdir/binpkgs/"
                 if [ "$noarch" = 1 ]; then okl="${targets[*]}"; else okl="$okl $x"; fi
             else
