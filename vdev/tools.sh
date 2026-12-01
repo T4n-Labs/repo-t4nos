@@ -29,7 +29,7 @@ cat >&2 <<EOF
     -f,  --force [pkg...] [-a arch...|all|'x86_64*']  force rebuild (xbps-src -f)
     -c,  --clean              jalankan xbps-src clean (semua masterdir)
     -z,  --zap [-y]           xbps-src zap (semua masterdir)
-    -rm, --remove-vp [-y]     hapus TOTAL void-packages (clone + semua masterdir)
+    -rm, --remove [-y]        hapus konfigurasi setup/prep-cross (interaktif)
     -u,  --upload [pkg...]    upload ke tag + trigger CI, lalu push/PR
     search <query>            cari template (nama atau deskripsi) + info detail
     -h,  --help
@@ -49,7 +49,7 @@ case "${1:-}" in
     -f|--force)       shift; cmd_force "$@" ;;
     -c|--clean)       cmd_clean ;;
     -z|--zap)         shift; cmd_zap "$@" ;;
-    -rm|--remove-vp)  shift; cmd_remove_vp "$@" ;;
+    -rm|--remove)     shift; cmd_remove "$@" ;;
     -u|--upload)      shift; cmd_upload "$@" ;;
     search)           shift; cmd_search "$@" ;;
     -h|--help|"")     usage ;;

@@ -92,3 +92,46 @@ masterdir_for_target(){
     local hm="$hb"; [ "$tl" = musl ] && hm="$hb-musl"
     printf '%s\n' "$hm"
 }
+
+# Triplet cross-compiler untuk target (fakta dari xbps-query -R + log build):
+#   aarch64/aarch64-musl → cross-aarch64-linux-{gnu,musl}
+#   armv6l/armv6l-musl   → cross-arm-linux-{gnueabi,musleabi}hf
+#   armv7l/armv7l-musl   → cross-armv7l-linux-* (TIDAK ada di repo default Void)
+cross_triplet_for(){
+    case "$1" in
+        aarch64)      printf 'aarch64-linux-gnu\n' ;;
+        aarch64-musl) printf 'aarch64-linux-musl\n' ;;
+        armv6l)       printf 'arm-linux-gnueabihf\n' ;;
+        armv6l-musl)  printf 'arm-linux-musleabihf\n' ;;
+        armv7l)       printf 'armv7l-linux-gnueabihf\n' ;;
+        armv7l-musl)  printf 'armv7l-linux-musleabihf\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+cross_pkg_for(){
+    local t; t=$(cross_triplet_for "$1") || return 1
+    printf 'cross-%s\n' "$t"
+}
+
+qemu_available_for(){
+    case "$1" in
+        aarch64|aarch64-musl)
+            ls /proc/sys/fs/binfmt_misc/qemu-aarch64 >/dev/null 2>&1 ;;
+        armv6l|armv6l-musl|armv7l|armv7l-musl)
+            ls /proc/sys/fs/binfmt_misc/qemu-arm >/dev/null 2>&1 ;;
+        *) return 0 ;;
+    esac
+}
+
+target_needs_cross(){
+    local target="$1"
+    local hb="${HOST_ARCH%-musl}" hl=glibc
+    [[ $HOST_ARCH == *-musl ]] && hl=musl
+    local tb="${target%-musl}" tl=glibc
+    [[ $target == *-musl ]] && tl=musl
+
+    [ "$target" = "$HOST_ARCH" ] && return 1
+    [ "$tb" = i686 ] && [ "$hb" = x86_64 ] && [ "$hl" = "$tl" ] && return 1
+    return 0
+}
