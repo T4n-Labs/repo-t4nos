@@ -1,13 +1,27 @@
 #!/bin/sh
-# FIX.sh — radare2: daftarkan SONAME ke common/shlibs.
-# Wajib: hook pre-pkg/99-pkglint menolak build kalau entri tidak ada.
-# Idempoten: entri lama milik radare2 dibuang, lalu ditulis ulang.
+# FIX.sh — radare2: daftarkan SONAME ke common/shlibs + handle cross-compile.
 set -eu
 
-# dipakai saat dijalankan manual (tanpa env dari tools.sh)
 : "${T4N_PKG:=radare2}"
 : "${T4N_VERSION:=$(sed -n 's/^version=//p' template)}"
 : "${T4N_REVISION:=$(sed -n 's/^revision=//p' template)}"
+: "${T4N_TARGET_ARCH:=$(xbps-uhelper arch)}"
+: "${T4N_HOST_ARCH:=$(xbps-uhelper arch)}"
+
+# 1. Handle Cross-Compile Bug (libmagic.a wrong format)
+# Jika target != host, matikan sys_magic dan sys_lz4 agar pakai versi bundled.
+if [ "$T4N_TARGET_ARCH" != "$T4N_HOST_ARCH" ]; then
+    echo "FIX: Cross-compile terdeteksi ($T4N_TARGET_ARCH != $T4N_HOST_ARCH). Mematikan sys_magic & sys_lz4..." >&2
+    # Hapus flag true, ganti dengan false
+    sed -i 's/-Duse_sys_magic=true/-Duse_sys_magic=false/g' template
+    sed -i 's/-Duse_sys_lz4=true/-Duse_sys_lz4=false/g' template
+    # Pastikan masuk ke configure_args jika belum ada
+    if ! grep -q "use_sys_magic=false" template; then
+        sed -i 's/configure_args="/configure_args="-Duse_sys_magic=false -Duse_sys_lz4=false /' template
+    fi
+fi
+
+# 2. Handle SONAME mapping
 map="${T4N_VP:-../..}/common/shlibs"
 pkg="${T4N_PKG}-${T4N_VERSION}_${T4N_REVISION:-1}"
 

@@ -164,11 +164,15 @@ _build_one_arch(){
     mapfile -t f < <(flags_for "$x")
     cmd=(./xbps-src ${xflags[@]+"${xflags[@]}"} ${f[@]+"${f[@]}"} pkg "$pkg")
 
+    # FIXED: Selalu bersihkan builddir sebelum build untuk mencegah kontaminasi silang
+    info "Membersihkan cache build untuk $pkg ($x)..."
+    clean_arch_builddir "$x" "$pkg"
+
     tmp_log=$(mktemp)
     if (cd "$VP" && "${cmd[@]}") 2>&1 | tee "$tmp_log"; then
         ok=1
     elif grep -q "ninja: error: loading 'build.ninja'" "$tmp_log" 2>/dev/null; then
-        warn "build.ninja tidak ada untuk $pkg/$x — builddir kotor. Clean & retry..."
+        warn "build.ninja tidak ada untuk $pkg/$x — kemungkinan builddir kotor. Clean & retry..."
         clean_arch_builddir "$x" "$pkg"
         if (cd "$VP" && "${cmd[@]}") 2>&1 | tee -a "$tmp_log"; then ok=1; fi
     fi

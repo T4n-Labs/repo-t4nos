@@ -184,8 +184,17 @@ cmd_setup(){
 
     # 2. Bootstrap HOST arch DULU (native — tidak butuh qemu)
     info "Tahap 1/5: bootstrap host arch ($HOST_ARCH)..."
-    if [ -d "$VP/masterdir-$HOST_ARCH" ]; then
-        ok "masterdir-$HOST_ARCH sudah ada"
+    local mdir_host="$VP/masterdir-$HOST_ARCH"
+    if [ -x "$mdir_host/usr/bin/xbps-uhelper" ]; then
+        ok "masterdir-$HOST_ARCH sudah ada & valid"
+    elif [ -d "$mdir_host" ]; then
+        warn "masterdir-$HOST_ARCH PARTIAL — menghapus & rebuild..."
+        chmod -R u+w "$mdir_host" 2>/dev/null || true
+        rm -rf "$mdir_host"
+        info "binary-bootstrap $HOST_ARCH (bisa 5-15 menit)..."
+        (cd "$VP" && ./xbps-src -A "$HOST_ARCH" binary-bootstrap) \
+            || die "bootstrap host ($HOST_ARCH) gagal — setup dibatalkan"
+        ok "masterdir-$HOST_ARCH siap"
     else
         info "binary-bootstrap $HOST_ARCH (bisa 5-15 menit)..."
         (cd "$VP" && ./xbps-src -A "$HOST_ARCH" binary-bootstrap) \
@@ -215,7 +224,6 @@ cmd_setup(){
     fi
 
     # cross-vpkg-dummy (placeholder internal xbps-src) — hanya jika qemu OK
-    # (meski tidak butuh qemu, tapi tidak berguna kalau ARM di-skip)
     if [ "$qemu_ok" = 1 ]; then
         info "Build cross-vpkg-dummy..."
         (cd "$VP" && ./xbps-src -A "$HOST_ARCH" pkg cross-vpkg-dummy) \
@@ -255,10 +263,17 @@ cmd_setup(){
     for arch in "${ALL[@]}"; do
         [ "$arch" = "$HOST_ARCH" ] && continue
         local mdir="$VP/masterdir-$arch"
-        if [ -d "$mdir" ]; then
-            info "masterdir-$arch sudah ada — dilewati"
+
+        # FIXED: Cek bootstrap valid (xbps-uhelper ada), bukan hanya folder ada.
+        if [ -x "$mdir/usr/bin/xbps-uhelper" ]; then
+            info "masterdir-$arch sudah ada & valid — dilewati"
             skip_count=$((skip_count+1)); continue
+        elif [ -d "$mdir" ]; then
+            warn "masterdir-$arch PARTIAL (bootstrap gagal sebelumnya) — menghapus & rebuild..."
+            chmod -R u+w "$mdir" 2>/dev/null || true
+            rm -rf "$mdir"
         fi
+
         if _bootstrap_needs_qemu "$arch" && [ "$qemu_ok" != 1 ]; then
             warn "skip masterdir-$arch: butuh qemu yang tidak tersedia"
             qemu_skip=$((qemu_skip+1)); continue
@@ -444,7 +459,7 @@ cmd_doctor(){
 }
 
 ensure_env(){
-    if [ -d "$VP/.git" ] && [ -x "$VP/xbps-src" ] && [ -d "$VP/masterdir-$HOST_ARCH" ] \
+    if [ -d "$VP/.git" ] && [ -x "$VP/xbps-src" ] && [ -x "$VP/masterdir-$HOST_ARCH/usr/bin/xbps-uhelper" ] \
        && grep -q "^XBPS_ALLOW_RESTRICTED=yes" "$VP/etc/conf" 2>/dev/null; then
         return 0
     fi
@@ -713,7 +728,7 @@ clean_arch_builddir(){
     return 0
 }
 
-# Hapus TOTAL semua konfigurasi yang dilakukan oleh setup & prep-cross.
+# Hapus konfigurasi yang dilakukan oleh setup & prep-cross.
 # Memberikan opsi interaktif untuk memilih komponen mana yang ingin dihapus.
 # Mencakup:
 #   1. Service runit t4n-binfmt (jika ada)
