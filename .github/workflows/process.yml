@@ -7,6 +7,10 @@ on:
         description: 'Tag dipisah spasi, atau "all"'
         default: all
         type: string
+    yank:
+        description: 'Yank versions (format: pkg:ver_rev,pkg2:ver_rev2). Yanked = tidak masuk index + dihapus dari release.'
+        default: ''
+        type: string
   schedule:
     - cron: '23 */6 * * *'   # cadangan; no-op kalau tak ada yang perlu diproses
 
