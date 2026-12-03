@@ -11,7 +11,7 @@ done
 VDEV_DIR="$(cd -P "$(dirname "$_self")" && pwd)"
 unset _self _dir
 
-for _m in common template env build upload git search; do
+for _m in common template env build upload git search rollback; do
     # shellcheck source=/dev/null
     . "$VDEV_DIR/src/$_m.sh"
 done
@@ -26,11 +26,14 @@ cat >&2 <<EOF
     -sy, --sync               git pull + salin template baru/berubah
     -U,  --update             xbps-src bootstrap-update untuk tiap masterdir
     -b,  --build [pkg...] [-a arch...|all|'x86_64*']
-    -f,  --force [pkg...] [-a arch...|all|'x86_64*']  force rebuild (xbps-src -f)
+    -f,  --force [pkg...] [-a arch...|all|'x86_64*']
+                                force rebuild (xbps-src -f)
     -c,  --clean              jalankan xbps-src clean (semua masterdir)
     -z,  --zap [-y]           xbps-src zap (semua masterdir)
     -rm, --remove [-y]        hapus konfigurasi setup/prep-cross (interaktif)
     -u,  --upload [pkg...]    upload ke tag + trigger CI, lalu push/PR
+    -r,  --rollback <pkg> [version] [-y]
+                                rollback ke version_revision stabil sebelumnya
     search <query>            cari template (nama atau deskripsi) + info detail
     -h,  --help
 
@@ -51,6 +54,7 @@ case "${1:-}" in
     -z|--zap)         shift; cmd_zap "$@" ;;
     -rm|--remove)     shift; cmd_remove "$@" ;;
     -u|--upload)      shift; cmd_upload "$@" ;;
+    -r|--rollback)    shift; cmd_rollback "$@" ;;
     search)           shift; cmd_search "$@" ;;
     -h|--help|"")     usage ;;
     *) err "opsi tidak dikenal: $1"; usage; exit 1 ;;

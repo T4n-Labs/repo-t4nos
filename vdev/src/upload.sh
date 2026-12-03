@@ -56,10 +56,15 @@ $(tpl_subpkgs "$t" "$pkg")"
         done
         [ "$up" -gt 0 ] || warn "$pkg: tidak ada biner cocok (build dulu?)"
     done
+
     if [ -n "$touched" ]; then
-        info "Trigger workflow sekali untuk:$touched"
-        gh workflow run process.yml -R "$GH_REPO" -f tags="$(echo $touched | xargs)"
-        ok "Signing/index jalan di CI. Pantau: gh run watch -R $GH_REPO"
+        if [ "${T4N_SKIP_CI_TRIGGER:-0}" = 1 ]; then
+            info "T4N_SKIP_CI_TRIGGER=1 → trigger CI dilewati (rollback akan trigger manual)"
+        else
+            info "Trigger workflow sekali untuk:$touched"
+            gh workflow run process.yml -R "$GH_REPO" -f tags="$(echo $touched | xargs)"
+            ok "Signing/index jalan di CI. Pantau: gh run watch -R $GH_REPO"
+        fi
     fi
     git_offer
 }
