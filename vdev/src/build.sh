@@ -121,8 +121,7 @@ build_summary(){
     printf "${R}[-]${N} %s\n" "${badl:-None}" >&2
 }
 
-# NEW: preflight cross-compile. Gagal cepat dengan pesan jelas SEBELUM xbps-src
-# menunggu 5 menit untuk akhirnya gagal di meson dengan pesan membingungkan.
+# Preflight cross-compile: gagal cepat dengan pesan jelas sebelum xbps-src berjalan
 _cross_preflight(){
     local pkg="$1" x="$2"
 
@@ -144,13 +143,10 @@ _cross_preflight(){
         return 1
     fi
 
-    # QEMU untuk arch ARM (aarch64/armv6l/armv7l — semua butuh exe_wrapper
-    # karena radare2 pakai subproject yang generate kode saat build)
+    # QEMU untuk arch ARM (aarch64/armv6l/armv7l — butuh exe_wrapper & binfmt_misc)
     if ! qemu_available_for "$x"; then
-        err "$pkg/$x: qemu-user-static tidak aktif (binfmt_misc)"
-        err "  → sudo xbps-install -S qemu-user-static"
-        err "  → sudo xbps-reconfigure -f qemu-user-static"
-        err "  → atau: sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc"
+        err "$pkg/$x: qemu-user tidak aktif (binfmt_misc)"
+        err "  → jalankan: tools --prep-cross"
         return 1
     fi
 
@@ -164,7 +160,7 @@ _build_one_arch(){
     mapfile -t f < <(flags_for "$x")
     cmd=(./xbps-src ${xflags[@]+"${xflags[@]}"} ${f[@]+"${f[@]}"} pkg "$pkg")
 
-    # FIXED: Selalu bersihkan builddir sebelum build untuk mencegah kontaminasi silang
+    # Selalu bersihkan builddir sebelum build untuk mencegah kontaminasi silang
     info "Membersihkan cache build untuk $pkg ($x)..."
     clean_arch_builddir "$x" "$pkg"
 
@@ -227,8 +223,6 @@ _build_impl(){
         info "$pkg support : ${sup[*]}"
         info "$pkg $verb : ${targets[*]}"
 
-        tpl_stage_copy "$pkg" || { err "$pkg: staging gagal — skip"; rc=1; continue; }
-
         okl=""; badl=""; noarch=0
         if tpl_is_noarch "$pkg"; then
             noarch=1
@@ -239,6 +233,14 @@ _build_impl(){
             if [ "$noarch" = 1 ] && [ "$x" != "${targets[0]}" ]; then continue; fi
 
             if ! _cross_preflight "$pkg" "$x"; then
+                if [ "$noarch" = 1 ]; then badl="${targets[*]}"; else badl="$badl $x"; fi
+                rc=1; continue
+            fi
+
+            # Reset salinan template dari pkg-template di setiap iterasi arch
+            # agar mutasi FIX.sh tidak bocor antar arsitektur (misal ke i686)
+            if ! tpl_stage_copy "$pkg"; then
+                err "$pkg/$x: staging template gagal — skip arch ini"
                 if [ "$noarch" = 1 ]; then badl="${targets[*]}"; else badl="$badl $x"; fi
                 rc=1; continue
             fi
