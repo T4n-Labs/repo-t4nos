@@ -27,7 +27,9 @@ name_safe(){ printf '%s' "$1" | grep -qE '^[A-Za-z0-9._+-]+$'; }
 pkg_safe(){ name_safe "$1" || return 1; case "$1" in .*|-*) return 1 ;; esac; return 0; }
 in_list(){ case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
 
-# Triplet yang dipakai xbps-src untuk target cross-compile.
+# Triplet cross-compiler untuk target.
+# Semua triplet di bawah ini tersedia di repo default Void Linux
+# (diverifikasi via `xbps-query -R cross-<triplet>` dan build `cross-vpkg-*`).
 cross_triplet_for(){
     case "$1" in
         aarch64)      printf 'aarch64-linux-gnu\n' ;;

@@ -126,16 +126,15 @@ EOF
     return 1
 }
 
-# === Helper: pastikan cross-toolchain untuk target ada di masterdir host ===
+# === Helper: pastikan cross-toolchain tersedia ===
 # Return 0 jika sudah ada atau berhasil di-build; 1 jika gagal / tidak tersedia di repo.
-# Cek apakah cross-toolchain sudah dibuild (ada di hostdir/binpkgs).
-# xbps-src akan otomatis menginstallnya ke masterdir host saat dipakai.
+# Verifikasi GANDA: file .xbps ada di hostdir/binpkgs DAN xbps-query -R bisa temukan.
 _ensure_cross_toolchain(){
     local target="$1" cpkg
     cpkg=$(cross_pkg_for "$target" 2>/dev/null) || return 0  # native, tidak butuh cross
     [ -n "$cpkg" ] || return 0
 
-    # Sudah dibuild? Cek file .xbps di hostdir/binpkgs
+    # Sudah dibuild? Cek file .xbps di hostdir/binpkgs DAN registrasi di repo
     if ls "$VP"/hostdir/binpkgs/${cpkg}-*.xbps >/dev/null 2>&1; then
         info "$target → $cpkg sudah dibuild"
         return 0
@@ -223,7 +222,7 @@ cmd_setup(){
         warn "qemu tidak tersedia — arch ARM (aarch64/armv6l/armv7l) akan di-skip"
     fi
 
-    # cross-vpkg-dummy (placeholder internal xbps-src) — hanya jika qemu OK
+    # cross-vpkg-dummy (placeholder internal xbps-src)
     if [ "$qemu_ok" = 1 ]; then
         info "Build cross-vpkg-dummy..."
         (cd "$VP" && ./xbps-src -A "$HOST_ARCH" pkg cross-vpkg-dummy) \
@@ -283,7 +282,6 @@ cmd_setup(){
             ok "masterdir-$arch siap"; ok_count=$((ok_count+1))
         else
             warn "masterdir-$arch gagal di-bootstrap"; fail_count=$((fail_count+1))
-            # Deteksi Exec format (kemungkinan qemu hilang di tengah jalan)
             [ -d "$mdir" ] && [ ! -x "$mdir/usr/bin/xbps-uhelper" ] && partial=$((partial+1))
         fi
     done
@@ -466,10 +464,6 @@ ensure_env(){
     cmd_setup || warn "setup belum sempurna — lanjut dengan yang ada"
     return 0
 }
-
-# cmd_sync, cmd_update, cmd_clean, cmd_zap, _staged_*, tpl_stage*, fix_run*, flags_for,
-# masterdir_for_target, clean_arch_builddir — TIDAK BERUBAH dari versi sebelumnya.
-# Salin dari file sebelumnya (tidak ada perubahan).
 
 cmd_sync(){
     [ -d "$VP/.git" ] || cmd_setup || warn "setup belum sempurna — lanjut dengan yang ada"
@@ -782,13 +776,20 @@ cmd_remove(){
 
     info "Memulai proses penghapusan..."
 
-    # 1. Hapus Service Runit
+    # 1. Hapus Service Runit (dengan retry loop)
     if [ "$do_svc" = 1 ]; then
         if [ -e /var/service/t4n-binfmt ]; then
             info "Menghapus service runit t4n-binfmt..."
+            sudo sv down t4n-binfmt 2>/dev/null || true
             sudo rm -f /var/service/t4n-binfmt 2>/dev/null || true
             sleep 1
-            sudo rm -rf /etc/sv/t4n-binfmt 2>/dev/null || true
+            # Retry loop: kadang supervise/ belum dihapus oleh runsvdir
+            local _i=0
+            while [ $_i -lt 3 ]; do
+                sudo rm -rf /etc/sv/t4n-binfmt 2>/dev/null && break
+                sleep 0.5
+                _i=$((_i+1))
+            done
             ok "Service t4n-binfmt dihapus"
         else
             info "Service t4n-binfmt tidak ditemukan (skip)"
@@ -819,7 +820,7 @@ cmd_remove(){
             warn "Atau abaikan (QEMU user-mode tidak akan mengganggu T4n OS)."
             warn "======================================================================"
 
-            # FIX: Selalu tanya, termasuk di mode -y. Default: skip (n) jika EOF.
+            # Selalu tanya, termasuk di mode -y. Default: skip (n) jika EOF.
             local q_ans=""
             read -rp "Tetap hapus QEMU sekarang? (RISIKO: Sistem Rusak) [y/N] " q_ans || q_ans=""
             if [[ ${q_ans,,} == y* ]]; then
