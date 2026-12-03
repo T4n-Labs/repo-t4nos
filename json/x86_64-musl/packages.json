@@ -55,7 +55,7 @@
       "armv7l-musl",
       "i686"
     ],
-    "size": 10161827,
+    "size": 10183119,
     "category": "xbps",
     "desc": "Advanced command line debugger and hexadecimal editor",
     "homepage": "https://www.radare.org",
@@ -70,7 +70,7 @@
     "archs": [
       "x86_64-musl"
     ],
-    "size": 302103,
+    "size": 302086,
     "category": "xbps",
     "desc": "Advanced command line debugger and hexadecimal editor - development files",
     "homepage": "https://www.radare.org",
