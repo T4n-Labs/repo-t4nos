@@ -7,13 +7,13 @@ on:
         description: 'Tag dipisah spasi, atau "all"'
         default: all
         type: string
-    yank:
-        description: 'Yank versions (format: pkg:ver_rev,pkg2:ver_rev2). Yanked = tidak masuk index + dihapus dari release.'
+      yank:
+        description: 'Yank (format: pkg:ver_rev@arch,pkg:ver_rev@arch2). @arch opsional (tanpa = semua tag).'
         default: ''
         type: string
   schedule:
-    - cron: '23 */6 * * *'   # cadangan; no-op kalau tak ada yang perlu diproses
-
+    - cron: '23 */6 * * *'
+    
 # Minimal: default hanya baca. Tiap job menaikkan sendiri sesuai kebutuhan nyata.
 permissions:
   contents: read
@@ -96,6 +96,7 @@ jobs:
           TAG: ${{ matrix.tag }}
           SIGN_KEY: ${{ secrets.SIGN_KEY }}
           SIGNEDBY: 'T4n Labs'
+          YANK: ${{ inputs.yank || '' }}
         run: bash .github/workflows/process-tag.sh
 
   # 2. packages.json. BACA TEMPLATE, TANPA SECRET.

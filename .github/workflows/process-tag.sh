@@ -7,20 +7,26 @@ export LC_ALL=C
 SIGNEDBY="${SIGNEDBY:-T4n Labs}"
 YANK="${YANK:-}"
 
-is_yanked() {
-  local pkg="$1" ver_rev="$2"
-  [ -z "$YANK" ] && return 1
-  case ",$YANK," in
-    *",${pkg}:${ver_rev},"*) return 0 ;;
-    *) return 1 ;;
-  esac
+is_yanked(){
+    local pkg="$1" ver_rev="$2" tag="$TAG" entry
+    local -a entries
+    [ -z "$YANK" ] && return 1
+    IFS=',' read -ra entries <<< "$YANK"
+    for entry in "${entries[@]}"; do
+        case "$entry" in
+            "${pkg}:${ver_rev}@${tag}") return 0 ;;
+            "${pkg}:${ver_rev}@all") return 0 ;;
+            "${pkg}:${ver_rev}") return 0 ;;
+        esac
+    done
+    return 1
 }
 
 WORK="$(mktemp -d)"; KEY="$WORK/key.pem"
 trap 'rm -rf "$WORK"' EXIT
 printf '%s\n' "$SIGN_KEY" > "$KEY"; chmod 600 "$KEY"
 
-# ── kalibrasi semantik `xbps-uhelper cmpver` (stdout vs exit code) ──
+# ── kalibrasi semantik `xbps-uhelper cmpver` ──
 set +e
 gt_out=$(xbps-uhelper cmpver 2.0_1 1.0_1 2>/dev/null); gt_rc=$?
 lt_out=$(xbps-uhelper cmpver 1.0_1 2.0_1 2>/dev/null); lt_rc=$?
@@ -34,7 +40,7 @@ ver_gt() {
   [ "$o/$r" = "$gt_out/$gt_rc" ]
 }
 
-# ── inventory (paginated: aman untuk >100 asset) — nama + updated_at ──
+# ── inventory (paginated) — nama + updated_at ──
 rid=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .id)
 gh api --paginate "repos/$GH_REPO/releases/$rid/assets" \
   --jq '.[] | [.name, .updated_at] | @tsv' > "$WORK/assets.tsv"
@@ -52,6 +58,7 @@ fresh_sig() {
   [ -n "$x" ] && [ -n "$s" ] && ! [[ "$s" < "$x" ]]
 }
 
+# ── kumpulkan .xbps ──
 : > "$WORK/xbps"
 while IFS= read -r fn; do
   case "$fn" in *.xbps) ;; *) continue ;; esac
@@ -68,6 +75,7 @@ while IFS= read -r fn; do
   printf '%s\t%s\t%s\n' "$name" "$pkgver" "$fn" >> "$WORK/xbps"
 done < "$WORK/assets"
 
+# ── .sig2 yatim ──
 : > "$WORK/orphans"
 while IFS= read -r fn; do
   case "$fn" in *.xbps.sig2) ;; *) continue ;; esac
@@ -82,6 +90,7 @@ delete_orphans() {
   done < "$WORK/orphans"
 }
 
+# ── tag tanpa satu pun .xbps: bersihkan ──
 if [ ! -s "$WORK/xbps" ]; then
   if [ -s "$WORK/orphans" ] || [ "$has_repodata" = yes ]; then
     delete_orphans
@@ -95,6 +104,7 @@ if [ ! -s "$WORK/xbps" ]; then
   exit 0
 fi
 
+# ── kandidat satu nama, urut menurun; pkgver sama → arch-spesifik dulu ──
 sorted_candidates() {
   local name="$1" n pv fn i best cnt picked=0
   local -a pvs=() fns=()
@@ -127,7 +137,7 @@ download_one() { gh release download "$TAG" -p "$1" -D "$WORK/repo" --clobber; }
 verify_one() {
   local fn="$1" f="$WORK/repo/$1" want
   if ! bsdtar -xOf "$f" props.plist > "$WORK/props.plist" 2>/dev/null; then
-    echo "::error::$TAG: props.plist tidak terbaca (bukan paket xbps valid?): $fn"
+    echo "::error::$TAG: props.plist tidak terbaca: $fn"
     rm -f "$f"; return 1
   fi
   want=$(python3 - "$WORK/props.plist" <<'PY'
@@ -137,12 +147,13 @@ print(f"{d.get('pkgver','')}.{d.get('architecture','')}.xbps")
 PY
 )
   if [ "$fn" != "$want" ]; then
-    echo "::error::$TAG: nama asset '$fn' != isi paket '$want' (GitHub rename?) — DITOLAK"
+    echo "::error::$TAG: nama asset '$fn' != isi paket '$want' — DITOLAK"
     rm -f "$f"; return 1
   fi
   return 0
 }
 
+# ── rencana: satu loop saja (NO duplikasi) ──
 : > "$WORK/chosen"
 : > "$WORK/prune_map"
 : > "$WORK/rejected"
@@ -186,6 +197,7 @@ while IFS= read -r name; do
   done
 done < <(cut -f1 "$WORK/xbps" | sort -u)
 
+# ── gabungkan prune: kandidat di bawah pick + semua yang di-yank ──
 {
   cut -f2 "$WORK/prune_map" 2>/dev/null || true
   cat "$WORK/yanked" 2>/dev/null || true
@@ -195,11 +207,31 @@ if [ ! -s "$WORK/chosen" ] && [ ! -s "$WORK/yanked" ]; then
   echo "::error::$TAG: tidak ada paket lolos verifikasi"; exit 1
 fi
 
+# ── semua paket yanked (tidak ada chosen): hapus semua + repodata ──
+if [ ! -s "$WORK/chosen" ] && [ -s "$WORK/yanked" ]; then
+  echo "::warning::$TAG: semua paket di-yank — hapus semua .xbps + repodata"
+  while IFS= read -r fn; do
+    echo "  prune (yanked): $fn"
+    gh release delete-asset "$TAG" "$fn" -y || true
+    if grep -qxF "$fn.sig2" "$WORK/assets"; then
+      gh release delete-asset "$TAG" "$fn.sig2" -y || true
+    fi
+  done < "$WORK/prune"
+  delete_orphans
+  if [ "$has_repodata" = yes ]; then
+    gh release delete-asset "$TAG" "$TAG-repodata" -y || true
+    echo "::warning::$TAG: repodata dihapus (tag kosong)"
+  fi
+  exit 0
+fi
+
+# ── unsigned = terpilih yang .sig2-nya belum ada / basi ──
 : > "$WORK/unsigned"
 while IFS= read -r fn; do
   fresh_sig "$fn" || printf '%s\n' "$fn" >> "$WORK/unsigned"
 done < "$WORK/chosen"
 
+# ── repodata stale? ──
 repodata_stale=no
 if [ "$has_repodata" = yes ]; then
   while IFS= read -r fn; do
@@ -209,27 +241,12 @@ fi
 
 echo "==> $TAG: pilih=$(wc -l < "$WORK/chosen") unsigned=$(wc -l < "$WORK/unsigned") prune=$(wc -l < "$WORK/prune") yanked=$(wc -l < "$WORK/yanked") ditolak=$(wc -l < "$WORK/rejected") yatim=$(wc -l < "$WORK/orphans")"
 
-if [ ! -s "$WORK/chosen" ] && [ -s "$WORK/yanked" ]; then
-  echo "::warning::$TAG: tidak ada paket terpilih setelah yank — prune yanked & bersihkan repodata jika perlu"
-  while IFS= read -r fn; do
-    echo "  prune (yanked): $fn"
-    gh release delete-asset "$TAG" "$fn" -y || true
-    if grep -qxF "$fn.sig2" "$WORK/assets"; then
-      gh release delete-asset "$TAG" "$fn.sig2" -y || true
-    fi
-  done < "$WORK/prune"
-  delete_orphans
-  if [ "$has_repodata" = yes ] && [ ! -s "$WORK/xbps" ]; then
-    gh release delete-asset "$TAG" "$TAG-repodata" -y || true
-  fi
-  exit 0
-fi
-
 if [ ! -s "$WORK/unsigned" ] && [ ! -s "$WORK/prune" ] && [ ! -s "$WORK/orphans" ] \
    && [ "$has_repodata" = yes ] && [ "$repodata_stale" = no ]; then
   echo "==> $TAG: tidak ada yang perlu diproses"; exit 0
 fi
 
+# ── unduh sisa yang dipilih lalu verifikasi ──
 : > "$WORK/verified"
 while IFS= read -r fn; do
   if [ ! -f "$WORK/repo/$fn" ]; then
@@ -256,6 +273,7 @@ if [ -s "$WORK/unsigned" ]; then
 fi
 [ -f "$WORK/repo/$TAG-repodata" ] || { echo "ERROR: repodata tidak terbentuk"; exit 1; }
 
+# ── upload repodata + sig2 baru DULU ──
 up=("$WORK/repo/$TAG-repodata")
 while IFS= read -r fn; do
   [ -f "$WORK/repo/$fn.sig2" ] || { echo "ERROR: $fn.sig2 tidak terbentuk"; exit 1; }
@@ -263,6 +281,7 @@ while IFS= read -r fn; do
 done < "$WORK/unsigned"
 gh release upload "$TAG" "${up[@]}" --clobber
 
+# ── prune TERAKHIR: hapus versi lama + semua yanked ──
 while IFS= read -r fn; do
   echo "  prune: $fn"
   gh release delete-asset "$TAG" "$fn" -y || true
