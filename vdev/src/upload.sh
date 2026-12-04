@@ -46,6 +46,15 @@ $(tpl_subpkgs "$t" "$pkg")"
             case "$fn" in *"-${v}_${rv}."*) ;; *) warn "versi lain, skip: $fn"; continue ;; esac
             tags=$(route_tags "$fn" "$arch" "$sup") || tags=""
             [ -n "$tags" ] || { warn "$arch di luar archs: $fn"; continue; }
+
+            # FIXED: filter arch untuk rollback (non-noarch). noarch selalu di-upload.
+            if [ -n "${T4N_ROLLBACK_ARCHS:-}" ] && [ "$arch" != "noarch" ]; then
+                if ! in_list "$T4N_ROLLBACK_ARCHS" "$arch"; then
+                    info "skip $fn (arch $arch bukan target rollback)"
+                    continue
+                fi
+            fi
+
             for x in $tags; do
                 gh release view "$x" -R "$GH_REPO" >/dev/null 2>&1 \
                   || gh release create "$x" -R "$GH_REPO" --prerelease --title "repository T4nOS for $x"
@@ -59,12 +68,13 @@ $(tpl_subpkgs "$t" "$pkg")"
 
     if [ -n "$touched" ]; then
         if [ "${T4N_SKIP_CI_TRIGGER:-0}" = 1 ]; then
-            info "T4N_SKIP_CI_TRIGGER=1 → trigger CI dilewati (rollback akan trigger manual)"
+            info "T4N_SKIP_CI_TRIGGER=1 → trigger CI dilewati (dipicu manual oleh rollback)"
         else
             info "Trigger workflow sekali untuk:$touched"
             gh workflow run process.yml -R "$GH_REPO" -f tags="$(echo $touched | xargs)"
             ok "Signing/index jalan di CI. Pantau: gh run watch -R $GH_REPO"
         fi
     fi
+
     git_offer
 }
