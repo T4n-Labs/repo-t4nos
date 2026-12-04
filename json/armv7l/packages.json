@@ -75,8 +75,8 @@
       "armv7l-musl",
       "i686"
     ],
-    "size": null,
-    "category": "template",
+    "size": 18365,
+    "category": "xbps",
     "desc": "A user-friendly package manager wrapper for XBPS",
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
