@@ -223,6 +223,9 @@ Paket masih diproses atau daftar belum diperbarui. Tunggu beberapa menit lalu mu
 ulang. Daftar dibuat dari resep paket, jadi paket baru bisa tampil sebelum paketnya
 selesai dibuat (lencana `recipe`).
 
+**Mengapa versi paket saya turun (downgrade)?**
+Maintainer mungkin telah melakukan "yank" pada rilis yang rusak. Ketika sebuah versi di-yank, indeks repositori akan kembali ke versi stabil sebelumnya untuk instalasi baru. Jika Anda sudah terlanjur menginstal versi rusak tersebut, `xbps-install -Su` tidak akan menurunkannya secara otomatis. Untuk memaksa downgrade, Anda bisa menghapus paket secara manual dan menginstalnya kembali, atau memeriksa website untuk melihat versi mana yang saat ini aktif.
+
 **`i686-musl` tidak didukung.**
 Benar — kombinasi itu tidak disediakan. Lihat tabel di atas.
 

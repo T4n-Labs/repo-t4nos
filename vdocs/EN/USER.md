@@ -223,6 +223,14 @@ Packages are still being processed, or the list has not been refreshed yet. Wait
 minutes and reload. The list is made from package recipes, so a new package can appear
 before it is finished building (the `recipe` badge).
 
+**Why did my package version go down (downgrade)?**
+The maintainer may have "yanked" a broken release. When a version is yanked, the
+repository index reverts to the previous stable version for new installations.
+If you already have the broken version installed, `xbps-install -Su` will not
+automatically downgrade it. To force a downgrade, you can manually remove the
+package and install it again, or check the website to see which version is
+currently active.
+
 **`i686-musl` is not supported.**
 Correct — that combination is not provided. See the table above.
 

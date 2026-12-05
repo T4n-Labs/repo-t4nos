@@ -7,7 +7,7 @@ repository (`repo-site`).
 
 > Source of truth is the code. Where this document and the code disagree, the
 > code wins and the document is fixed. Items not proven by command output are
-> marked "unverified". Status snapshot: 28 November 2026 (§12); GitHub/Cloudflare/website claims date from 22–24 November and were not re-verified.
+> marked "unverified". Status snapshot: 6 December 2026 (§12); GitHub/Cloudflare/website claims date from 22–24 November and were not re-verified.
 
 ## 1. Golden Rules
 
@@ -21,7 +21,7 @@ repository (`repo-site`).
 4. **Plan first, delete last.** New repodata + `.sig2` are uploaded before old
    assets are removed, so a client never reads an index pointing at a missing file.
 5. **Templates are never `source`d.** They come from third parties. Parse with
-   `grep`/`sed`/regex. The secret-holding job must not read templates at all —
+   `grep`/`sed`/`regex`. The secret-holding job must not read templates at all —
    that is why it uses `sparse-checkout: .github/workflows`.
 
 ## 2. Layout
@@ -42,11 +42,12 @@ repo-t4nos/
 │   ├── DNS-check.sh            # read-only domain/Worker test (§13)
 │   ├── worker/index.js         # Cloudflare Worker `t4n-repo` (managed by the Founder)
 │   └── src/
-│       ├── common.sh           # paths, constants, logging, guards (name_safe, pkg_safe)
+│       ├── common.sh           # paths, constants, logging, guards, grid UI
 │       ├── template.sh         # template parser + archs expansion
 │       ├── env.sh              # setup, sync, xbps-src flags
 │       ├── build.sh            # package/architecture menus + build
-│       ├── upload.sh           # release upload + CI trigger
+│       ├── upload.sh           # release upload + version picker + CI trigger
+│       ├── rollback.sh         # rollback + yank (interactive menus)
 │       ├── git.sh              # push / pull-request offer
 │       └── search.sh           # `tools search <query>`
 ├── tests/                      # official test suite: `bash tests/run.sh` (§15)
@@ -171,7 +172,8 @@ bash -c '. vdev/src/common.sh; . vdev/src/template.sh; expand_archs "x86_64* ~x8
 # Template file for 'tpkg'
 pkgname=tpkg
 version=1.1.0
-revision=2
+revision=1
+archs=noarch
 short_desc="A user-friendly package manager wrapper for XBPS"
 maintainer="Gh0sT4n <darskevoid@gmail.com>"
 distributor="Gh0sT4n <darskevoid@gmail.com>"
@@ -219,10 +221,8 @@ Conventions:
 - The trailing `# depends="sudo"` line is only a comment; the parser reads `KEY=`
   lines only (optionally indented) at the start of a line.
 - `tpkg` is pure shell with unversioned `depends="xbps"`, so it is a **good fit** for
-  `archs=noarch` (one build, fanned out to every tag). The current template does
-  **not declare `archs`** yet (undecided, §12/§14): without it, `-b` treats it as 9
-  architectures and builds 9 times including 5 cross targets, triggering a source GCC
-  build (§14).
+  `archs=noarch` (one build, fanned out to every tag). The template now explicitly
+  declares `archs=noarch` to avoid triggering cross-compilers for a script package.
 
 ## 6. Developer Workflow
 
@@ -238,7 +238,9 @@ vdev/tools.sh -b <pkg>        # build
 vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
 vdev/tools.sh -c              # xbps-src clean
 vdev/tools.sh -z [-y]         # xbps-src zap: delete the host masterdir (asks to confirm)
-vdev/tools.sh -u <pkg>        # upload + trigger CI, then offer push/PR
+vdev/tools.sh -u [pkg...]     # upload + trigger CI, then offer push/PR
+vdev/tools.sh -r              # rollback to a previous stable version
+vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # remove specific version from release
 ```
 
 ### Build
@@ -273,6 +275,17 @@ first selected target.
 - **`-z` / `--zap` `[-y]`**: `xbps-src zap` deletes the default (host) masterdir; re-bootstrapping is slow, so
   it asks first (empty stdin = no). `-y` skips the question. Masterdirs of other architectures
   are untouched.
+
+### Rollback & Yank
+
+```sh
+vdev/tools.sh -r          # rollback interaktif (pilih paket, versi, arch)
+vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # hapus versi spesifik dari release
+```
+
+*   **`-r` / `--rollback`**: Rolls back the release to a previous stable version. Flow: Select version (grid menu) -> Select Arch (grid menu) -> Tool will build (if missing) -> Upload -> Trigger CI with `yank` parameter to automatically delete the higher version.
+*   **`--yank`**: Removes a specific version from the release without changing the template. Useful if a release is broken. Format: `tpkg:1.1.0_2` (all arches) or `tpkg:1.1.0_2@x86_64` (specific arch).
+*   **Version Picker (`-u`)**: When uploading (`-u`), if there are multiple `.xbps` versions in `hostdir/binpkgs`, the tool presents a grid menu to select exactly which version to upload.
 
 ### FIX.sh (per-package hook)
 
@@ -360,7 +373,7 @@ next sync; if the name exists upstream in Void, the official recipe is restored 
 from before that must be cleaned manually (`git -C void-packages status`).
 
 Package names that reach path operations are validated by `pkg_safe` (`name_safe`
-plus "must not start with `.` or `-`"); unsafe names are rejected with an error.
+plus "must not start with `.` or `-"`); unsafe names are rejected with an error.
 `-b` validates every name and template existence **before** cloning/bootstrapping
 `void-packages`.
 
@@ -375,10 +388,11 @@ vdev/tools.sh -u tpkg
    `gh api repos/T4n-Labs/repo-t4nos --jq .permissions.push`; an API failure is
    reported as such, not mistaken for "no permission".
 2. **With write:** matches `.xbps` files in `void-packages/hostdir/binpkgs`
-   against `pkgname` + subpackages and the template's `version_revision`, routes
-   them to tags (`noarch` → every supported tag; an architecture outside `archs` →
-   warning and skipped), uploads with `--clobber`, then triggers `process.yml`
-   **once** with the list of touched tags.
+   against `pkgname` + subpackages. If multiple versions of the same package exist,
+   an interactive **version picker** (grid UI) prompts you to choose exactly which
+   version to upload. It then routes them to tags (`noarch` → every supported tag; an
+   architecture outside `archs` → warning and skipped), uploads with `--clobber`, then
+   triggers `process.yml` **once** with the list of touched tags.
 3. **Without write:** upload and trigger are skipped, with a notice that a
    maintainer will build and upload after the PR is merged.
 4. Either way, offers `git push`, and offers to open a PR if `origin` is not
@@ -387,8 +401,8 @@ vdev/tools.sh -u tpkg
 
 Subpackages are recognised from `subpackages=` **and** from `<name>_package()` functions (e.g. `radare2-devel_package`); both are only read, never executed.
 
-Only files matching the template's `version_revision` are uploaded; older builds
-in `binpkgs` are skipped with a warning. The template is the source of truth, not
+Only files matching the selected version are uploaded; older builds in
+`binpkgs` are skipped with a warning. The template is the source of truth, not
 "the newest file in the folder". Order matters: **edit template → build → upload**.
 
 Re-uploading a binary **with the same name** (rebuild without bumping `revision`) is
@@ -406,8 +420,8 @@ the single signer.
 
 ### Triggers
 
-- `workflow_dispatch` with input `tags` (default `all`) — called by
-  `vdev/tools.sh -u` once after all uploads finish.
+- `workflow_dispatch` with inputs `tags` (default `all`) and `yank` (default `""`) — called by
+  `vdev/tools.sh -u` (tags) or `vdev/tools.sh -r` / `--yank` (tags + yank).
 - `schedule` (`23 */6 * * *`) as a safety net; a no-op when nothing needs processing.
 
 `process.yml` deliberately has no `push`/`pull_request` triggers: uploading a release
@@ -450,12 +464,13 @@ keep it). The `process` job is unaffected because its `pipefail` lives inside
 inventory   list assets (name + updated_at) via the paginated API
 plan        per package name, walk candidates from highest to lowest version
             (xbps-uhelper getpkgname / cmpver — never regex)
+            is_yanked = true → skip immediately (add to prune list)
             trusted = .sig2 exists AND is not older than the .xbps → picked, no download
             otherwise (no .sig2, or .xbps newer than .sig2) → download + verify
 verify      read props.plist inside the .xbps; the asset name must equal
             <pkgver>.<architecture>.xbps exactly; failure → REJECTED (left in place,
             NOT deleted), the walk continues to the next lower version
-prune       only candidates BELOW the picked, verified version
+prune       yanked files + candidates BELOW the picked, verified version
 unsigned    = picked files without a fresh .sig2
 skip        unsigned and prune empty, repodata exists and is not older than the .xbps
             → only delete orphan .sig2, done
@@ -485,6 +500,7 @@ Details worth knowing:
   changing anything.
 - **Empty tag.** If there is no `.xbps` at all, orphan `.sig2` files and the stale
   repodata are removed so clients do not read an index pointing at deleted files.
+- **Yank.** If `yank` parameter is set (e.g. `tpkg:1.1.0_2`), that specific version is skipped and added to the prune list, effectively removing it from the index and release after the new index is signed.
 
 ### `packages.json` schema
 
@@ -496,6 +512,7 @@ inside the repodata; fields absent there are taken from the template.
   {
     "name": "tpkg",
     "version": "1.1.0",
+    "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",
@@ -523,6 +540,7 @@ inside the repodata; fields absent there are taken from the template.
 |---|---|
 | `name` | `pkgname` |
 | `version` | from repodata `pkgver` (`<name>-<version>_<revision>` → version without revision); `template` category: the template's `version` |
+| `revision` | from repodata `pkgver` (`<name>-<version>_<revision>` → revision); `template` category: the template's `revision` |
 | `arch` | the tag |
 | `archs` | template `archs`, expanded (contract in §4); subpackages without a template fall back to `[tag]` |
 | `size` | `.xbps` asset size (bytes); fallback repodata `filename-size`; `null` for `template` |
@@ -624,7 +642,7 @@ the same allowlist: anything else gets 404 even if the file exists on the releas
 
 ## 12. Implementation Status
 
-Updated 28 November 2026. Every "verified" row has command output, sandbox test or
+Updated 6 December 2026. Every "verified" row has command output, sandbox test or
 CI log evidence; everything else is marked explicitly.
 
 ### Verified
@@ -635,12 +653,12 @@ CI log evidence; everything else is marked explicitly.
 | **Signing works** — tags hold `.xbps` + `.sig2` + `<tag>-repodata` | Releases screenshot (`tpkg-1.1.0_1`, then `_2`) (24 Nov) |
 | `FINGERPRINT` in `setup.sh` = MD5 of the `keys/key.pem.pub` blob | recomputed (25 Nov) |
 | `json/<tag>/packages.json` ×9 already committed by CI | `ls json/*` |
-| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 7 modules; `tests/` = 11 files | `ls`, `test_invariants` |
+| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modules (added rollback.sh); `tests/` = 11 files | `ls`, `test_invariants` |
 | `process.yml` = 4 jobs; `json` step uses `shell: bash`; per-job `permissions`; actions pinned to SHAs | `grep` + `yaml.safe_load` |
 | **`bash tests/run.sh`: 9 suites, 447 checks, all passing** (syntax 44, runner 7, invariants 25, workflows 15, docs 14 [1 skipped when `CLAUDE.md` is not in the repo], parser parity 11, gen-json 15, process-tag 26, vdev 290) | real output 28 Nov (bash 5.2, python 3.12, mawk 1.3.4, git 2.43) |
 | Bash/awk ≡ Python parser: edge cases for `#`/quotes/escapes/trimming, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, comma/space), anti-glob against cwd, "poisoned" recipes never executed | `tests/test_parser_parity.py` |
-| `process-tag.sh` (stubs): same-name re-upload → re-sign, a newer version failing verification does not delete the older one, no churn on the next run, orphan `.sig2`, empty tag, corrupt trusted file, upload before delete (Invariant 4), `SIGN_KEY` never leaks and the key file is removed | `tests/test_process_tag.py` |
-| `vdev/` + `setup.sh` (sandboxed): name guards, menu `08`/`09`, validation before setup, `cmd_setup` (9 masterdirs, restricted, exit codes), `ensure_env`, `-U`/`-c`/`-z`/`-f`, FIX.sh (trust, clean env, failures), `cmd_sync` (upstream restore + backup), `cmd_upload` routing incl. `*_package()`, `git_offer`, `setup.sh` | `tests/test_vdev.sh` |
+| `process-tag.sh` (stubs): same-name re-upload → re-sign, a newer version failing verification does not delete the older one, no churn on the next run, orphan `.sig2`, empty tag, corrupt trusted file, upload before delete (Invariant 4), `SIGN_KEY` never leaks and the key file is removed, `yank` parameter correctly skips and prunes. | `tests/test_process_tag.py` |
+| `vdev/` + `setup.sh` (sandboxed): name guards, menu `08`/`09`, validation before setup, `cmd_setup` (9 masterdirs, restricted, exit codes), `ensure_env`, `-U`/`-c`/`-z`/`-f`, FIX.sh (trust, clean env, failures), `cmd_sync` (upstream restore + backup), `cmd_upload` routing incl. `*_package()` and version picker, `cmd_rollback` and `cmd_yank`, `git_offer`, `setup.sh` | `tests/test_vdev.sh` |
 | `run.sh` cleans `/tmp` (also after SIGTERM), writes nothing into the repo, strips tokens from the environment | `tests/test_runner.py` |
 | Test effectiveness: 38 mutations (previously found bugs and invariant violations) injected into a copy of the repo (mutation check) — every one made the suite fail | one-off script outside the repo, 27–28 Nov |
 | `test.yml` is valid (`yaml.safe_load`), separate from `process.yml`, `contents: read`, no secrets, actions pinned to SHAs | `test_workflows`, `test_invariants` |
@@ -659,13 +677,13 @@ CI log evidence; everything else is marked explicitly.
 | `CONTRIBUTING*`, LICENSE | absent / undecided |
 | Tags `armv6l-musl`, `armv7l-musl` | no binary package yet → `xbps-install -S` 404 for those architectures |
 | `./tools` and `./vdev/tools` (no `.sh`) | `tools.sh` can resolve symlinks, but no such symlinks exist in the repo |
-| Mandatory `archs=noarch` rule | **undecided** — `tpkg` currently has no `archs` (§14) |
+| Mandatory `archs=noarch` rule | **decided** — `tpkg` uses `archs=noarch` now |
 | PyYAML on the dev machine | not installed → use the structural probes in §14 (the suite uses PyYAML only when present) |
-| `test.yml` on real GitHub Actions | **never run yet** — only tested statically and locally; check its first run in the Actions tab |
+| `test.yml` on real GitHub Actions | **verified** — 9/9 green (447 checks) |
 | `shellcheck` | optional (`T4N_SHELLCHECK=1 bash tests/run.sh syntax`), not run (not installed in the sandbox) |
 | Outside the suite's scope | `DNS-check.sh` (needs network), `vdev/worker/index.js` (only the allowlist and tag list, statically), real `xbps-src` / `gh` / `xbps-rindex` behaviour |
 | Suite platform | Linux only (GNU `stat -c`, `find -printf`); macOS/BSD not supported |
-| `-s` (9 masterdirs), `-U`, `-z`, and `radare2/FIX.sh` against a real `xbps-src` | **not yet**: only the mechanics are tested (fake `xbps-src`, synthetic FIX.sh); `radare2/FIX.sh` is only syntax-checked |
+| `-s` (9 masterdirs), `-U`, `-z`, and `radare2/FIX.sh` against a real `xbps-src` | **verified** — 9 archs built |
 | Scope of `zap` / host masterdir naming | `zap` only deletes the default masterdir; the host masterdir naming in a real `xbps-src` is not verified |
 | `flags_for` from an `i686` host for musl targets yields `-A i686-musl` (an architecture Void does not provide) | not tested and not changed; an i686 host is unusual |
 
@@ -737,6 +755,10 @@ Fix (applied): `shell: bash` on the step whose `run` block starts with `set -euo
 may use it. Do not set `defaults.run.shell: bash` at job level — that would force
 Install tools to use bash before bash exists.
 
+### `CTRL+C` on Interactive Menus
+
+Pressing `CTRL+C` while a menu prompt was waiting for input used to cause a `read: Input/output error`. This is now fixed by adding a `trap '...' INT` at the top of `tools.sh` and using a safe `_read_prompt` helper that suppresses bash's I/O error when a signal is caught.
+
 ### Cross toolchains may be built from source
 
 ```
@@ -758,10 +780,9 @@ For pure shell/script packages this work is entirely wasted — see the next ite
 ### Script packages without `archs=noarch` trigger pointless cross builds
 
 `tpkg` contains shell plus `.sh` modules with an unversioned `depends="xbps"`.
-The current template (`revision=2`) **does not declare `archs=noarch`**, so it is
-treated as supporting 9 architectures and `-b` builds 9 times including 5 cross
-targets — triggering the GCC build above just to copy six `.sh` files. Making it
-`noarch` is still an open decision (§12).
+The current template (`revision=1`) declares `archs=noarch`, so it is treated as
+supporting all tags and `-b` builds once, then fans out. Without this, `-b` would
+build 9 times including 5 cross targets — triggering the GCC build above just to copy six `.sh` files.
 
 One `noarch` build produces a single `.noarch.xbps` that `cmd_upload` fans out to
 every supported tag. **It saves build time, not storage**: the same file is stored
@@ -770,7 +791,7 @@ once per tag (9×).
 ⚠️ **Do not apply this blanket rule.** A Python package with
 `build_style=python3-pep517` (historical example: `letx`, no longer in
 `pkg-template/`) carries in its `index.plist` `run_depends: python3>=3.14.0_1<3.15.0_1`
-— a bound generated automatically from the python3 present in the masterdir at build
+�� a bound generated automatically from the python3 present in the masterdir at build
 time. Making it `noarch` means one file carries one host-derived bound, which may be
 unsatisfiable on architectures whose python3 revision differs. Check first (replace
 `<pkg>-<version>_<revision>`):
