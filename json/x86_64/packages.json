@@ -2,6 +2,7 @@
   {
     "name": "burpsuite",
     "version": "2026.10.1",
+    "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",
@@ -20,6 +21,7 @@
   {
     "name": "calamares",
     "version": "3.4.2",
+    "revision": "4",
     "arch": "x86_64",
     "archs": [
       "x86_64"
@@ -35,6 +37,7 @@
   {
     "name": "letx",
     "version": "1.0.0",
+    "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",
@@ -58,6 +61,7 @@
   {
     "name": "metasploit",
     "version": "6.5.8",
+    "revision": "3",
     "arch": "x86_64",
     "archs": [
       "x86_64",
@@ -74,6 +78,7 @@
   {
     "name": "radare2",
     "version": "6.2.6",
+    "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",
@@ -97,6 +102,7 @@
   {
     "name": "radare2-devel",
     "version": "6.2.6",
+    "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64"
@@ -112,6 +118,7 @@
   {
     "name": "tpkg",
     "version": "1.1.0",
+    "revision": "2",
     "arch": "x86_64",
     "archs": [
       "x86_64",
@@ -135,6 +142,7 @@
   {
     "name": "zvc",
     "version": "1.0",
+    "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",

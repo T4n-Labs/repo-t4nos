@@ -2,6 +2,7 @@
   {
     "name": "burpsuite",
     "version": "2026.10.1",
+    "revision": "1",
     "arch": "aarch64-musl",
     "archs": [
       "x86_64",
@@ -20,6 +21,7 @@
   {
     "name": "letx",
     "version": "1.0.0",
+    "revision": "1",
     "arch": "aarch64-musl",
     "archs": [
       "x86_64",
@@ -43,6 +45,7 @@
   {
     "name": "radare2",
     "version": "6.2.6",
+    "revision": "1",
     "arch": "aarch64-musl",
     "archs": [
       "x86_64",
@@ -66,6 +69,7 @@
   {
     "name": "radare2-devel",
     "version": "6.2.6",
+    "revision": "1",
     "arch": "aarch64-musl",
     "archs": [
       "aarch64-musl"
@@ -81,6 +85,7 @@
   {
     "name": "tpkg",
     "version": "1.1.0",
+    "revision": "2",
     "arch": "aarch64-musl",
     "archs": [
       "x86_64",
@@ -104,6 +109,7 @@
   {
     "name": "zvc",
     "version": "1.0",
+    "revision": "1",
     "arch": "aarch64-musl",
     "archs": [
       "x86_64",
