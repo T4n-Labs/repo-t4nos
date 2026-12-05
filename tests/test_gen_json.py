@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True  # tes tidak boleh menulis apa pun ke repo (__pyc
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import t4n_testlib as T  # noqa: E402
 
-KEYS = {"name", "version", "arch", "archs", "size", "category", "desc", "homepage",
+KEYS = {"name", "version", "revision", "arch", "archs", "size", "category", "desc", "homepage",
         "maintainer", "distributor", "license"}
 
 
@@ -34,31 +34,38 @@ class GenJson(T.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         return p, {e["name"]: e for e in data}, data
 
-    # ── (b) version dari pkgver ──
-    def test_version_derived_from_pkgver(self):
-        cases = [("tpkg", "tpkg-1.1.0_2", "1.1.0"), ("my-pkg-x", "my-pkg-x-2.3.4_5", "2.3.4"),
-                 ("tilde", "tilde-1.0~rc1_1", "1.0~rc1"), ("a-b-c", "a-b-c-0.1_10", "0.1"),
-                 ("pkg_x", "pkg_x-1.2_3", "1.2"), ("norev", "norev-1.0", "1.0"),
-                 ("plus", "libfoo++-3.0_1", "3.0")]
-        entries = {n: {"pkgver": pv, "architecture": "x86_64"} for n, pv, _ in cases}
+    # ── (b) version & revision dari pkgver ──
+    def test_version_and_revision_derived_from_pkgver(self):
+        cases = [
+            ("tpkg", "tpkg-1.1.0_2", "1.1.0", "2"),
+            ("my-pkg-x", "my-pkg-x-2.3.4_5", "2.3.4", "5"),
+            ("tilde", "tilde-1.0~rc1_1", "1.0~rc1", "1"),
+            ("a-b-c", "a-b-c-0.1_10", "0.1", "10"),
+            ("pkg_x", "pkg_x-1.2_3", "1.2", "3"),
+            ("norev", "norev-1.0", "1.0", "1"),
+            ("plus", "libfoo++-3.0_1", "3.0", "1")
+        ]
+        entries = {n: {"pkgver": pv, "architecture": "x86_64"} for n, pv, _, _ in cases}
         entries["plus"]["pkgname"] = "libfoo++"
         self.index(entries)
         _, d, _ = self.gen()
-        for n, _, exp in cases:
+        for n, _, exp_v, exp_r in cases:
             key = "libfoo++" if n == "plus" else n
             with self.subTest(pkgver=n):
-                self.assertEqual(d[key]["version"], exp)
-                self.assertNotEqual(d[key]["version"], "")
+                self.assertEqual(d[key]["version"], exp_v)
+                self.assertEqual(d[key]["revision"], exp_r)
 
     def test_version_fallbacks(self):
         self.index({"renamed": {"pkgver": "renamed-2.0_1", "pkgname": "orig", "architecture": "x86_64"},
                     "nopkgver": {"version": "3.1_2", "architecture": "x86_64"},
                     "keyonly": {"pkgver": "keyonly-9.9_1"}})
         _, d, _ = self.gen()
-        self.assertEqual(d["orig"]["version"], "2.0")       # pkgver tidak berawalan nama → '-' terakhir
-        self.assertEqual(d["nopkgver"]["version"], "3.1")   # tanpa pkgver → prop `version` tanpa revisi
-        self.assertEqual(d["keyonly"]["name"], "keyonly")   # pkgname dari kunci dict
-        self.assertEqual(d["keyonly"]["arch"], "x86_64")    # architecture hilang → tag
+        self.assertEqual(d["orig"]["version"], "2.0")
+        self.assertEqual(d["orig"]["revision"], "1")
+        self.assertEqual(d["nopkgver"]["version"], "3.1")
+        self.assertEqual(d["nopkgver"]["revision"], "2") # fallback dari version string
+        self.assertEqual(d["keyonly"]["name"], "keyonly")
+        self.assertEqual(d["keyonly"]["arch"], "x86_64")
 
     # ── ukuran ──
     def test_size_sources_and_fallbacks(self):
@@ -70,15 +77,15 @@ class GenJson(T.TestCase):
             "e": {"pkgver": "e-1_1", "architecture": "x86_64", "filename-size": 5},
             "f": {"pkgver": "f-1_1", "architecture": "noarch"},
         })
-        self.assets([("a-1_1.x86_64.xbps", 111),        # asset ada → ukuran asset menang atas filename-size
-                     ("b-1_1.noarch.xbps", 222),        # hanya asset noarch → dipakai
-                     ("e-1_1.x86_64.xbps", 0),          # ukuran 0 tetap 0 (bukan fallback)
+        self.assets([("a-1_1.x86_64.xbps", 111),
+                     ("b-1_1.noarch.xbps", 222),
+                     ("e-1_1.x86_64.xbps", 0),
                      ("f-1_1.noarch.xbps", 333)])
         _, d, _ = self.gen()
         self.assertEqual(d["a"]["size"], 111)
         self.assertEqual(d["b"]["size"], 222)
-        self.assertEqual(d["c"]["size"], 777)           # tanpa asset → filename-size repodata
-        self.assertIsNone(d["d"]["size"])               # tidak ada sumber → null
+        self.assertEqual(d["c"]["size"], 777)
+        self.assertIsNone(d["d"]["size"])
         self.assertEqual(d["e"]["size"], 0)
         self.assertEqual(d["f"]["size"], 333)
 
@@ -103,7 +110,7 @@ class GenJson(T.TestCase):
                          ("repo desc", "repo-home", "repo-maint", "repo-lic"), "repodata menang atas template")
         self.assertEqual(b["distributor"], "tpl-dist", "distributor hanya dari template")
         self.assertEqual(b["archs"], ["x86_64", "x86_64-musl"])
-        os.remove(os.path.join(self.root, "index.plist"))   # tanpa biner: murni filter archs template
+        os.remove(os.path.join(self.root, "index.plist"))
         _, d2, _ = self.gen("aarch64")
         self.assertIn("onlyarm", d2)
         self.assertNotIn("built", d2, "template dengan archs x86_64* tidak muncul di aarch64")

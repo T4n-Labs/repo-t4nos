@@ -79,8 +79,8 @@ class Runner(T.TestCase):
             while time.time() < deadline and not any(n.startswith("t4n-tests.") for n in self.leftovers()):
                 time.sleep(0.05)
             self.assertTrue(any(n.startswith("t4n-tests.") for n in self.leftovers()), "runner tidak membuat direktori temp")
-            time.sleep(0.5)                                # biarkan suite benar-benar berjalan
-            os.killpg(proc.pid, signal.SIGTERM)            # seperti pembatalan CI / Ctrl-C
+            time.sleep(0.5)
+            os.killpg(proc.pid, signal.SIGTERM)
             proc.wait(timeout=30)
         finally:
             if proc.poll() is None:
@@ -90,7 +90,7 @@ class Runner(T.TestCase):
     def test_runner_never_writes_into_repo(self):
         before = subprocess.run(["bash", "-c", "find . -path ./.git -prune -o -type f -printf '%p %s %T@\\n' | sort"],
                                 cwd=T.REPO, capture_output=True, text=True).stdout
-        run(["syntax", "gen_json", "parser_parity"], self.tmp)      # suite Python ikut → tidak boleh ada __pycache__
+        run(["syntax", "gen_json", "parser_parity"], self.tmp)
         after = subprocess.run(["bash", "-c", "find . -path ./.git -prune -o -type f -printf '%p %s %T@\\n' | sort"],
                                cwd=T.REPO, capture_output=True, text=True).stdout
         self.assertEqual(before, after, "suite mengubah berkas di dalam repo")
@@ -109,6 +109,42 @@ class Runner(T.TestCase):
         p = subprocess.run(["bash", os.path.join(probe, "tests", "run.sh"), "syntax"], env=env, capture_output=True, text=True)
         self.assertIn("TOKENS=[]", p.stdout)
         self.assertIn("GITCFG=/dev/null", p.stdout)
+
+    def test_ctrl_c_on_interactive_prompt_does_not_leak_io_error(self):
+        """Simulasi `read` yang diinterupsi oleh sinyal SIGINT pada menu interaktif."""
+        fake = T.mkdtemp("ctrlc.")
+        os.makedirs(os.path.join(fake, "tests"))
+        for f in os.listdir(os.path.join(T.REPO, "tests")):
+            src = os.path.join(T.REPO, "tests", f)
+            if os.path.isfile(src):
+                T.write(os.path.join(fake, "tests", f), T.read(src), 0o755)
+        
+        # Script tiruan yang menggunakan _read_prompt (dari common.sh)
+        script = '''
+#!/usr/bin/env bash
+. "%s/vdev/src/common.sh"
+. "%s/tests/lib.sh"
+t4n_init syntax
+_read_prompt "tekan enter: " ans
+rc=$?
+if [ "$rc" -eq 130 ]; then echo "DIBATALKAN_DENGAN_BENAR"; else echo "ERROR_RC_$rc"; fi
+''' % (T.REPO, T.REPO)
+        T.write(os.path.join(fake, "tests", "test_syntax.sh"), script, 0o755)
+        
+        env = T.clean_env(TMPDIR=self.tmp)
+        proc = subprocess.Popen(["bash", os.path.join(fake, "tests", "run.sh"), "syntax"],
+                                env=env, start_new_session=True, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.5)
+            os.killpg(proc.pid, signal.SIGINT)
+            out, err = proc.communicate(timeout=5)
+            # Pastikan tidak ada error I/O akibat sinyal
+            self.assertNotIn("read: Input/output error", out + err)
+            self.assertNotIn("read: Input/output error", err)
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
 
 
 if __name__ == "__main__":

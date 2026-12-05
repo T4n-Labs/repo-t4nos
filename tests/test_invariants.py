@@ -8,7 +8,7 @@ import subprocess
 import sys
 import unittest
 
-sys.dont_write_bytecode = True  # tes tidak boleh menulis apa pun ke repo (__pycache__)
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import t4n_testlib as T  # noqa: E402
 
@@ -29,7 +29,6 @@ def walk(skip=(".git",)):
 
 
 def code_lines(text):
-    """Baris bukan-komentar (untuk grep yang tidak boleh terkecoh komentar)."""
     return [l for l in text.splitlines() if not l.strip().startswith("#")]
 
 
@@ -59,16 +58,14 @@ class Invariants(T.TestCase):
                     self.assertNotIn(w, t, "%s memuat %s" % (f, w))
 
     def test_inv2_sign_key_scope(self):
-        """SIGN_KEY hanya muncul (di luar komentar & tests/) di process.yml dan process-tag.sh."""
         allowed = {os.path.join(".github", "workflows", "process.yml"),
                    os.path.join(".github", "workflows", "process-tag.sh")}
         for f in walk():
-            # hanya kode yang dieksekusi; docs/README boleh menyebut nama secret
             if not (f.startswith("vdev" + os.sep) or f.startswith(".github" + os.sep) or f == "setup.sh"
                     or f.startswith("pkg-template" + os.sep) or f.startswith("json" + os.sep)):
                 continue
             if f == os.path.join(".github", "workflows", "test.yml"):
-                continue  # test.yml diperiksa ketat terpisah (tanpa secrets sama sekali)
+                continue
             if "SIGN_KEY" in "\n".join(code_lines(rd(f))):
                 self.assertIn(f, allowed, "SIGN_KEY di luar berkas yang diizinkan: %s" % f)
 
@@ -93,7 +90,6 @@ class Invariants(T.TestCase):
             if f.endswith("vdev/src/template.sh") or f.endswith("common.sh"):
                 continue
             for l in code_lines(rd(f)):
-                # `. "$VDEV_DIR/src/$_m.sh"` memuat modul kita sendiri, bukan resep
                 if re.search(r"src/\$_m\.sh|src/(common|template|env|build|upload|git|search)\.sh", l):
                     continue
                 self.assertIsNone(pat.search(l), "%s: %s" % (f, l.strip()))
@@ -199,9 +195,6 @@ class Invariants(T.TestCase):
 
     # ── FIX.sh (hook per-paket): kode kontributor yang hanya boleh jalan di host developer ──
     def test_pkg_template_dirs_have_template_and_fix_sh_only_at_top_level(self):
-        """Direktori paket boleh berisi berkas pendamping Void (patches/, files/, skrip, README) —
-        biner tetap dijaga oleh test_inv1 — tetapi wajib punya `template`, dan FIX.sh hanya
-        dikenali di pkg-template/<pkg>/FIX.sh (bukan di subdirektori)."""
         base = os.path.join(R, "pkg-template")
         for d in sorted(os.listdir(base)):
             self.assertTrue(os.path.isfile(os.path.join(base, d, "template")), "%s tanpa template" % d)
@@ -238,6 +231,15 @@ class Invariants(T.TestCase):
             p = T.bash(T.vdev_src() + 'tpl_field "%s/%s/template" pkgname' % (base, d))
             self.assertEqual(p.stdout.strip(), d, "pkgname harus sama dengan nama direktori")
             self.assertRegex(d, ALLOWLIST.replace("^", "^").replace("$", "$"))
+
+    # ── Fitur baru: YANK & Revision ──
+    def test_yank_and_revision_support(self):
+        t = rd(".github", "workflows", "process-tag.sh")
+        # Pastikan YANK diproses
+        self.assertIn("is_yanked()", t)
+        self.assertIn('$WORK/yanked', t)
+        # Pastikan parameter YANK dibaca dari env
+        self.assertIn('YANK="${YANK:-}"', t)
 
 
 if __name__ == "__main__":

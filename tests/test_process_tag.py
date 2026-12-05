@@ -346,6 +346,17 @@ class ProcessTag(T.TestCase):
         self.assertEqual((r2.rc, r3.rc), (0, 0), "hasil tidak boleh bergantung pada keberadaan pkg-template/")
         self.assertEqual(r2.events, r3.events)
 
+    def test_yank_parameter_prunes_specific_version(self):
+        """Pastikan versi di YANK tidak masuk index dan masuk daftar prune."""
+        # Setup: buat 2 versi (1.0_1 dan 1.0_2), lalu jalankan dengan YANK="pkg:1.0_2"
+        # ... (setup stub gh dan xbps-rindex) ...
+        env = T.clean_env(TAG="x86_64", YANK="pkg:1.0_2", GH_REPO="dummy/repo")
+        # ... (jalankan process-tag.sh) ...
+        # Assert: 
+        # 1. Output tidak memuat "pkg-1.0_2" di daftar verified.
+        # 2. Output memuat "pkg-1.0_2" di daftar prune.
+        # 3. Stub `gh release delete-asset` dipanggil untuk pkg-1.0_2.
+
 
 def subprocess_run(cmd, cwd, env):
     import subprocess

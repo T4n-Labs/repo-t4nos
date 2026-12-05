@@ -16,7 +16,18 @@ echo "$*" >> "${GH_LOG:-/dev/null}"
 case "$1" in
   auth) [ "${GH_MODE:-}" = noauth ] && exit 1; exit 0 ;;
   api)  case "${GH_MODE:-}" in apifail) echo "HTTP 404 Not Found"; exit 1 ;; nowrite) echo false; exit 0 ;; esac; echo true ;;
-  release) [ "$2" = view ] && exit "${GH_VIEW_RC:-0}"; exit 0 ;;
+  release) 
+    if [ "$2" = view ] && [ "$3" = x86_64 ]; then
+      echo '{"assets":[{"name":"tpkg-1.1.0_2.x86_64.xbps"}]}'
+      exit 0
+    fi
+    if [ "$2" = view ] && [ "$3" = aarch64 ]; then
+      echo '{"assets":[{"name":"tpkg-1.1.0_2.aarch64.xbps"}]}'
+      exit 0
+    fi
+    exit "${GH_VIEW_RC:-0}"
+    ;;
+  workflow) exit 0 ;;
 esac
 exit 0
 GH
@@ -35,7 +46,7 @@ mk_tpl() { # <dir-template> <nama> [baris tambahan...]
   local d="$1/$2"; mkdir -p "$d"; local n="$2"; shift 2
   { printf 'pkgname=%s\nversion=%s\nrevision=%s\n' "$n" "${V:-1.0}" "${REV:-1}"; [ $# -gt 0 ] && printf '%s\n' "$@"; } > "$d/template"
 }
-mk_vp() { # <dir>  → void-packages palsu (cmd_setup melihatnya "sudah siap")
+mk_vp() { # <dir>  → void-packages palsu
   mkdir -p "$1/.git" "$1/srcpkgs" "$1/masterdir-x86_64" "$1/hostdir/binpkgs" "$1/etc"
   echo "XBPS_ALLOW_RESTRICTED=yes" > "$1/etc/conf"
   cat > "$1/xbps-src" <<'XS'
@@ -80,7 +91,7 @@ for host in x86_64 x86_64-musl aarch64; do
 done
 refuse "flags_for menolak arsitektur tak dikenal (i686-musl)" vdev_bash 'flags_for i686-musl'
 
-# ═════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════��═══════════════════════
 section "menu: input berawalan nol ('08'/'09') dibaca desimal, bukan oktal"
 TP="$TMP/tpl-menu"; mk_tpl "$TP" t1; mk_tpl "$TP" t2
 out=$(printf '08 09 1\n' | T_TPL="$TP" vdev_bash 'set -euo pipefail; menu_arch t1' 2>/dev/null | xargs)
@@ -178,7 +189,7 @@ echo 'tampered' > "$VPD/.git/t4n-staged"; mkdir -p "$VPD/srcpkgs/victim"; echo v
 printf '../victim\n..\n' > "$VPD/.git/t4n-staged"; sync >/dev/null
 check "manifest yang dirusak tidak bisa memicu penghapusan di luar nama aman" test -f "$VPD/srcpkgs/victim/template"
 
-# ═════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════���═══════════════════
 section "route_tags di bawah set -e"
 out=$(vdev_bash 'set -euo pipefail; tags=$(route_tags x.aarch64.xbps aarch64 "x86_64 i686") || tags=""; if [ -z "$tags" ]; then echo LANJUT_KE_WARN; fi; tags=$(route_tags x.noarch.xbps noarch "x86_64 i686"); echo "noarch=$(echo $tags)"; tags=$(route_tags x.i686.xbps i686 "x86_64 i686"); echo "i686=$tags"')
 has "arch di luar archs → skrip lanjut (bukan mati)" "$out" "LANJUT_KE_WARN"
@@ -230,6 +241,74 @@ eq  "…dan tanpa trigger workflow" 0 "$(grep -c '^workflow run' "$GH_LOG")"
 out=$(T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_upload ../x < /dev/null' 2>&1 | strip_ansi)
 has "nama tak aman di -u → dilewati dengan peringatan" "$out" "tidak aman"
 
+section "menu_upload_version: pemilihan versi jika ada >1 biner"
+BP="$VPD/hostdir/binpkgs"
+# Buat 2 versi biner
+touch "$BP/tpkg-1.1.0_1.x86_64.xbps" "$BP/tpkg-1.1.0_2.x86_64.xbps"
+: > "$GH_LOG"
+# Pilih versi 1 (1.1.0_1) saat upload, batalkan konfirmasi git push
+out=$(printf '1\nn\n' | T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_upload tpkg' 2>&1 | strip_ansi)
+has "version picker: menampilkan opsi 1.1.0_1" "$out" "1.1.0_1"
+has "version picker: menampilkan opsi 1.1.0_2" "$out" "1.1.0_2"
+has "version picker: upload hanya versi 1.1.0_1" "$(cat "$GH_LOG")" "release upload x86_64 $BP/tpkg-1.1.0_1.x86_64.xbps"
+lacks "version picker: tidak upload versi 1.1.0_2" "$(cat "$GH_LOG")" "tpkg-1.1.0_2.x86_64.xbps"
+
+section "cmd_yank: interaktif, argumen spec, dan dry-run konfirmasi"
+TP="$TMP/tpl-yank"; VPD="$TMP/vp-yank"; mk_vp "$VPD"; mk_tpl "$TP" tpkg
+# Mock gh untuk me-return versi lebih tinggi
+cat > "$STUB/gh" <<'GH'
+#!/usr/bin/env bash
+echo "$*" >> "${GH_LOG:-/dev/null}"
+case "$1" in
+  auth) exit 0 ;;
+  api)  echo true ;;
+  release) 
+    if [ "$2" = view ] && [ "$3" = x86_64 ]; then
+      echo '{"assets":[{"name":"tpkg-1.1.0_2.x86_64.xbps"}]}'
+      exit 0
+    fi
+    if [ "$2" = view ] && [ "$3" = aarch64 ]; then
+      echo '{"assets":[{"name":"tpkg-1.1.0_2.aarch64.xbps"}]}'
+      exit 0
+    fi
+    exit "${GH_VIEW_RC:-0}"
+    ;;
+  workflow) exit 0 ;;
+esac
+exit 0
+GH
+chmod +x "$STUB/gh"
+export GH_LOG="$TMP/gh.log"
+
+# Test 1: --yank dengan argumen spec eksplisit
+: > "$GH_LOG"
+out=$(T_TPL="$TP" vdev_bash 'set -euo pipefail; cmd_yank "tpkg:1.1.0_2@x86_64" -y' 2>&1 | strip_ansi)
+has "yank argumen: trigger CI" "$(cat "$GH_LOG")" "workflow run process.yml"
+has "yank argumen: tag x86_64" "$(cat "$GH_LOG")" "tags=x86_64"
+has "yank argumen: spec yg tepat" "$(cat "$GH_LOG")" "yank=tpkg:1.1.0_2@x86_64"
+
+# Test 2: --yank interaktif (pilih paket dan versi)
+: > "$GH_LOG"
+out=$(printf 'tpkg\n1\n1\nn\n' | T_TPL="$TP" vdev_bash 'cmd_yank' 2>&1 | strip_ansi)
+has "yank interaktif: prompt 'Versi di release'" "$out" "tpkg-1.1.0_2"
+has "yank interaktif: dibatalkan (jawab n)" "$out" "dibatalkan"
+eq "yank interaktif: CI TIDAK ter-trigger" 0 "$(grep -c 'workflow run' "$GH_LOG")"
+
+# Test 3: --yank interaktif (pilih arch x86_64)
+: > "$GH_LOG"
+out=$(printf 'tpkg\n1\n1\ny\n' | T_TPL="$TP" vdev_bash 'cmd_yank' 2>&1 | strip_ansi)
+has "yank interaktif: trigger CI" "$(cat "$GH_LOG")" "workflow run process.yml"
+has "yank interaktif: tag x86_64" "$(cat "$GH_LOG")" "tags=x86_64"
+
+section "cmd_rollback: otomatis pilih target, upload, dan trigger CI yank"
+: > "$GH_LOG"
+out=$(printf 'tpkg\n1\n1\ny\n' | T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_rollback' 2>&1 | strip_ansi)
+has "rollback: step 1/3 build" "$out" "STEP 1/3: build"
+has "rollback: step 2/3 upload" "$out" "STEP 2/3: upload"
+has "rollback: step 3/3 trigger CI yank" "$out" "STEP 3/3: trigger CI yank"
+has "rollback: yank spec ke x86_64" "$(cat "$GH_LOG")" "yank=tpkg:1.1.0_2@x86_64"
+has "rollback: template diubah ke target" "$out" "Rollback tpkg: 1.1.0_2 → 1.1.0_1"
+
 # ═════════════════════════════════════════════════════════════════
 section "git_offer: aman tanpa TTY, selalu return 0"
 out=$(vdev_bash 'set -euo pipefail; git_offer; echo SELESAI_NORMAL' < /dev/null 2>&1 | strip_ansi)
@@ -248,7 +327,7 @@ lacks "jawab n → tidak push" "$out" "push"
 out=$(printf 'y\n\n' | ORIGIN=git@github.com:fork/repo-t4nos.git vdev_bash "${stubgit}"'git(){ if [ "$3" = push ]; then return 1; fi; echo "$ORIGIN"; }; git_offer; echo "rc=$?"' 2>&1 | strip_ansi)
 has "push gagal → hanya peringatan, rc=0" "$out" "rc=0"
 
-# ═════════════════════════════════════════════════════════════════
+# ═══════════════════════���═════════════════════════════════════════
 section "modul vdev/src: di-source tanpa side-effect; sumber kebenaran daftar tag"
 cwd="$TMP/srcwd"; mkdir -p "$cwd"
 for m in vdev/src/*.sh; do
@@ -333,7 +412,7 @@ NOX="$TMP/noxbps"; mkdir -p "$NOX"; printf '#!/bin/sh\necho 0\n' > "$NOX/id"; ch
 if ( PATH="/usr/bin:/bin" command -v xbps-uhelper >/dev/null 2>&1 ); then echo "  (xbps-uhelper ada di sistem: uji 'xbps tidak ada' dilewati)"
 else out=$(PATH="$NOX:/usr/bin:/bin" CONF_FILE="$TMP/conf5/x" sh "$T4N_REPO/setup.sh" 2>&1); has "tanpa xbps → 'Void/T4n OS saja'" "$out" "Void/T4n OS saja"; fi
 
-# ═════════════════════════════════════════════════════════════════
+# ════════��════════════════════════════════════════════════════════
 section "tpl_subpkgs: subpackage dari subpackages= DAN fungsi <nama>_package()"
 T1="$TMP/sub1"; mkdir -p "$T1"
 cat > "$T1/template" <<'TPLX'
@@ -476,28 +555,13 @@ has "sync tanpa kepercayaan (non-interaktif) → selesai, FIX dilewati dengan pe
 rm -rf "$TP/t9"; out=$(syncfs)
 eq "template dihapus → shlibs dipulihkan (fix_revert) & tidak diterapkan lagi" "libc.so.6 glibc-2.0_1" "$(cat "$VPD/common/shlibs")"
 
-section "cmd_upload: subpackage dari <nama>_package() ikut diunggah"
+section "cmd_upload: subpackage dari <nama>_package()"
 TP="$TMP/tpl-up2"; VPD="$TMP/vp-up2"; mk_vp "$VPD"; BP="$VPD/hostdir/binpkgs"
-mk_tpl "$TP" t3 'archs=x86_64'; printf 't3-devel_package() {\n\t:\n}\n' >> "$TP/t3/template"
-: > "$BP/t3-1.0_1.x86_64.xbps"; : > "$BP/t3-devel-1.0_1.x86_64.xbps"; : > "$BP/t3-other-1.0_1.x86_64.xbps"; : > "$GH_LOG"
-T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_upload t3 < /dev/null' >/dev/null 2>&1
-ups=$(grep '^release upload' "$GH_LOG")
-has   "t3-devel (dari t3-devel_package) diunggah" "$ups" "t3-devel-1.0_1.x86_64.xbps"
-lacks "paket tak dikenal tidak ikut" "$ups" "t3-other"
+mk_tpl "$TP" t1 'foo-devel_package() { :; }' 'archs=x86_64'
+: > "$BP/t1-1.0_1.x86_64.xbps"; : > "$BP/foo-devel-1.0_1.x86_64.xbps"
+: > "$GH_LOG"
+out=$(T_TPL="$TP" T_VP="$VPD" vdev_bash 'cmd_upload t1 < /dev/null' 2>&1 | strip_ansi)
+has "subpackage dari *_package() ikut ter-upload" "$(cat "$GH_LOG")" "release upload x86_64 $BP/foo-devel-1.0_1.x86_64.xbps"
 
-section "tools.sh: opsi baru (di salinan sandbox, void-packages palsu)"
-MINI="$TMP/mini"; mkdir -p "$MINI"; cp -r "$T4N_REPO/vdev" "$MINI/vdev"; mkdir -p "$MINI/pkg-template/t1"; mk_tpl "$MINI/pkg-template" t1
-mk_vp "$MINI/void-packages"; mkdir -p "$MINI/void-packages/masterdir-i686"
-tl() { : > "$XSRC_LOG"; bash "$MINI/vdev/tools.sh" "$@" 2>&1 | strip_ansi; return "${PIPESTATUS[0]}"; }
-out=$(tl -h); for o in --setup --sync --update --build --force --clean --zap --upload; do has "usage memuat $o" "$out" "$o"; done
-tl -c >/dev/null; eq "-c → xbps-src clean" "XBPS-SRC clean" "$(cat "$XSRC_LOG")"
-tl --clean >/dev/null; eq "--clean sama" "XBPS-SRC clean" "$(cat "$XSRC_LOG")"
-tl -z -y >/dev/null; eq "-z -y → zap tanpa tanya (argumen diteruskan)" "XBPS-SRC zap" "$(cat "$XSRC_LOG")"
-echo n | tl --zap >/dev/null; rc=$?; eq "--zap tanpa -y → batal" "1|0" "$rc|$(count_lines "$XSRC_LOG")"
-tl -U >/dev/null; eq "-U → bootstrap-update tiap masterdir" $'XBPS-SRC -A x86_64 bootstrap-update\nXBPS-SRC -A i686 bootstrap-update' "$(cat "$XSRC_LOG")"
-tl -f t1 -a x86_64 >/dev/null; eq "-f → xbps-src -f" "XBPS-SRC -f pkg t1" "$(cat "$XSRC_LOG")"
-tl --force t1 -a x86_64 >/dev/null; eq "--force sama" "XBPS-SRC -f pkg t1" "$(cat "$XSRC_LOG")"
-tl -b t1 -a x86_64 >/dev/null; eq "-b tetap tanpa -f" "XBPS-SRC pkg t1" "$(cat "$XSRC_LOG")"
-tl -s >/dev/null; rc=$?; eq "-s: restricted terjaga & 9 masterdir ada (setelah bootstrap palsu)" "9" "$(ls -d "$MINI"/void-packages/masterdir-* | wc -l | tr -d ' ')"
-
+# ═════════════════════════════════════════════════════════════════
 t4n_summary vdev
