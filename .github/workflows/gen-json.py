@@ -2,13 +2,10 @@
 """json/<tag>/packages.json = index.plist (repodata) + field template.
 Template diparse regex — TIDAK di-source/di-exec. Job ini tanpa secret."""
 import fnmatch, json, os, pathlib, plistlib, re
-
 TAG = os.environ["TAG"]
 ALL = ("x86_64 x86_64-musl aarch64 aarch64-musl armv6l armv6l-musl "
        "armv7l armv7l-musl i686").split()
 TPL = pathlib.Path("pkg-template")
-
-
 SQ, DQ = "'", '"'
 
 
@@ -67,9 +64,10 @@ def expand(archs):
     return list(base)
 
 
-def split_pkgver(pkgver, name):
-    """'<nama>-<versi>_<revisi>' -> versi tanpa revisi. Nama boleh berisi '-',
-    versi XBPS tidak boleh, jadi pisahkan dari '-' TERAKHIR (atau awalan nama)."""
+def split_ver_rev(pkgver, name):
+    """'<nama>-<versi>_<revisi>' -> (versi, revisi).
+    Nama boleh berisi '-', versi XBPS tidak boleh, jadi pisahkan dari '-'
+    TERAKHIR (atau awalan nama). Tanpa '_<n>' -> revisi default '1'."""
     if name and pkgver.startswith(name + "-"):
         vr = pkgver[len(name) + 1:]
     elif "-" in pkgver:
@@ -77,7 +75,7 @@ def split_pkgver(pkgver, name):
     else:
         vr = pkgver
     m = re.match(r"^(.*)_(\d+)$", vr)
-    return m.group(1) if m else vr
+    return (m.group(1), m.group(2)) if m else (vr, "1")
 
 
 templates = {}
@@ -93,6 +91,7 @@ if TPL.is_dir():
         templates[name] = {
             "archs": expand(field(t, "archs")),
             "version": field(t, "version"),
+            "revision": field(t, "revision") or "1",
             "description": field(t, "short_desc"),
             "homepage": field(t, "homepage"),
             "maintainer": field(t, "maintainer"),
@@ -113,6 +112,7 @@ if p.is_file():
         for key, v in idx.items():
             if isinstance(v, dict):
                 props.append({**v, "pkgname": v.get("pkgname") or key})
+
 print(f"  index.plist: {'ada' if p.is_file() else 'TIDAK ADA'}, {len(props)} paket; "
       f"assets.json: {len(assets)} asset")
 
@@ -129,14 +129,15 @@ for pr in props:
     size = sizes.get(fn)
     if size is None:
         size = pr.get("filename-size")   # cadangan: ukuran dari indeks repodata
+    ver, rev = split_ver_rev(pv, name)
     out.append({
         "name": name,
-        "version": split_pkgver(pr.get("pkgver") or "", name)
-                   or (pr.get("version") or "").rsplit("_", 1)[0],
+        "version": ver,
+        "revision": rev,                 # revisi biner yang TERPUBLISH di tag ini
         "arch": TAG,
         "archs": tpl.get("archs", [TAG]),
-        "size": size,                   # byte, ukuran file .xbps (asset release)
-        "category": "xbps",             # biner sudah ada di tag ini
+        "size": size,                    # byte, ukuran file .xbps (asset release)
+        "category": "xbps",              # biner sudah ada di tag ini
         "desc": desc,
         "homepage": pr.get("homepage") or tpl.get("homepage", ""),
         "maintainer": pr.get("maintainer") or tpl.get("maintainer", ""),
@@ -149,7 +150,8 @@ for name, t in templates.items():
     if name in seen or TAG not in t["archs"]:
         continue
     out.append({
-        "name": name, "version": t["version"], "arch": TAG, "archs": t["archs"],
+        "name": name, "version": t["version"], "revision": t["revision"],
+        "arch": TAG, "archs": t["archs"],
         "size": None, "category": "template",   # template saja, biner belum dibangun
         "desc": t["description"],
         "homepage": t["homepage"], "maintainer": t["maintainer"],
@@ -160,6 +162,5 @@ out.sort(key=lambda e: e["name"])
 dst = pathlib.Path("json") / TAG
 dst.mkdir(parents=True, exist_ok=True)
 (dst / "packages.json").write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
-
 n_xbps = sum(1 for e in out if e["category"] == "xbps")
 print(f"✓ json/{TAG}/packages.json: {len(out)} entri ({n_xbps} xbps, {len(out)-n_xbps} template)")

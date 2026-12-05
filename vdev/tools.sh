@@ -34,6 +34,8 @@ cat >&2 <<EOF
     -u,  --upload [pkg...]    upload ke tag + trigger CI, lalu push/PR
     -r,  --rollback <pkg> [version] [-y]
                                 rollback ke version_revision stabil sebelumnya
+    --yank <pkg>:<ver_rev>[@arch]
+                              hapus versi spesifik dari release (tanpa ubah template)
     search <query>            cari template (nama atau deskripsi) + info detail
     -h,  --help
 
@@ -55,6 +57,7 @@ case "${1:-}" in
     -rm|--remove)     shift; cmd_remove "$@" ;;
     -u|--upload)      shift; cmd_upload "$@" ;;
     -r|--rollback)    shift; cmd_rollback "$@" ;;
+    --yank)           shift; cmd_yank "$@" ;;
     search)           shift; cmd_search "$@" ;;
     -h|--help|"")     usage ;;
     *) err "opsi tidak dikenal: $1"; usage; exit 1 ;;
