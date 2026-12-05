@@ -31,7 +31,7 @@
     "desc": "Distribution-independent installer framework",
     "homepage": "https://calamares.io",
     "maintainer": "Naz <ndpm13@ch-naseem.com>",
-    "distributor": "Gh0sT4n <darskevoid@gmail.com>",
+    "distributor": "gh0st4n <darskevoid@gmail.com>",
     "license": "BSD-2-Clause, CC-BY-4.0, CC0-1.0, GPL-3.0-or-later, LGPL-2.1-only, LGPL-3.0-or-later, MIT"
   },
   {
@@ -55,7 +55,7 @@
     "desc": "CLI Tools - VUR Helper",
     "homepage": "https://github.com/gh0st4n/Let-X",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
-    "distributor": "",
+    "distributor": "gh0st4n <darskevoid@gmail.com>",
     "license": "GPL-3.0"
   },
   {
@@ -136,7 +136,7 @@
     "desc": "A user-friendly package manager wrapper for XBPS",
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
-    "distributor": "Gh0sT4n <darskevoid@gmail.com>",
+    "distributor": "gh0st4n <darskevoid@gmail.com>",
     "license": "BSD-2-Clause"
   },
   {
@@ -160,7 +160,7 @@
     "desc": "Simple Script for Zig Version Control written shell(POSIX-sh)",
     "homepage": "https://github.com/gh0st4n/ZVC/README.md",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
-    "distributor": "Gh0sT4n <darskevoid@gmail.com>",
+    "distributor": "gh0st4n <darskevoid@gmail.com>",
     "license": "MIT"
   }
 ]
