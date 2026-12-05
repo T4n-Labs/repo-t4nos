@@ -1,9 +1,74 @@
-route_tags(){ # filename arch supported[] → tag tujuan
+menu_upload_version(){
+    local pkg="$1"
+    local cur_pub; cur_pub=$(_published_current "$pkg")
+    local -a vers=(); mapfile -t vers < <(_local_versions "$pkg")
+    [ ${#vers[@]} -gt 0 ] || { warn "tidak ada versi lokal untuk $pkg di $VP/hostdir/binpkgs"; return 1; }
+
+    local -a raw=() item
+    while IFS= read -r item; do
+        [ -n "$item" ] || continue
+        in_list "${raw[*]}" "$item" || raw+=("$item")
+    done < <(printf '%s\n' "${vers[@]}" | sort -u)
+
+    local -a sorted=() tmp=() x y ins
+    for x in "${raw[@]}"; do
+        ins=0; tmp=()
+        for y in "${sorted[@]}"; do
+            if [ "$ins" = 0 ] && _gt "$y" "$x"; then tmp+=("$x"); ins=1; fi
+            tmp+=("$y")
+        done
+        [ "$ins" = 0 ] && tmp+=("$x")
+        sorted=("${tmp[@]}")
+    done
+    vers=("${sorted[@]}")
+
+    local -a disp=()
+    local v
+    for v in "${vers[@]}"; do
+        if [ "$v" = "$cur_pub" ]; then disp+=("$v (current)"); else disp+=("$v"); fi
+    done
+
+    _GRID=("${disp[@]}")
+    local page=1 pages=$(( (${#vers[@]}+_PAGE-1)/_PAGE ))
+    local ans tok i out="" rc
+    while :; do
+        _grid_show "Version(Currents : ${cur_pub:-belum ada})" "$page"
+        
+        _read_prompt "[?] Nomor (pisah spasi) / version / n p q: " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
+        if [ "$rc" -ne 0 ]; then die "stdin ditutup"; fi
+
+        case "$ans" in
+            q|Q) die "dibatalkan" ;;
+            n|N) page=$(( page % pages + 1 )); continue ;;
+            p|P) page=$(( (page+pages-2) % pages + 1 )); continue ;;
+        esac
+
+        out=""
+        for tok in $ans; do
+            local pick=""
+            if [[ "$tok" =~ ^[0-9]+$ ]]; then
+                i=$((tok-1))
+                [ "$i" -ge 0 ] && [ "$i" -lt ${#vers[@]} ] && pick="${vers[$i]}"
+            else
+                [[ "$tok" =~ _[0-9]+$ ]] || tok="${tok}_1"
+                pick="$tok"
+            fi
+            [ -n "$pick" ] || { warn "pilihan '$tok' diabaikan" >&2; continue; }
+            in_list "$out" "$pick" || out="$out $pick"
+        done
+        if [ -n "$out" ]; then printf '%s\n' $out; return 0; fi
+        warn "tidak ada versi valid dipilih" >&2
+    done
+}
+
+route_tags(){
     local fn="$1" arch="$2" sup="$3" out=() x
     if [ "$arch" = noarch ]; then printf '%s\n' $sup; return 0; fi
     for x in $sup; do if [ "$x" = "$arch" ]; then out+=("$x"); fi; done
     if [ ${#out[@]} -gt 0 ]; then printf '%s\n' "${out[@]}"; fi
-    return 0    # kosong = tidak ada tag; pemanggil yang memutuskan (bukan exit code)
+    return 0
 }
 
 cmd_upload(){
@@ -12,7 +77,6 @@ cmd_upload(){
     if [ ${#pkgs[@]} -eq 0 ]; then mapfile -t pkgs < <(menu_pkg); fi
     [ ${#pkgs[@]} -gt 0 ] || die "tidak ada package"
 
-    # 1) belum login ≠ 2) login tapi tanpa izin write: dua kondisi, dua pesan.
     if ! gh auth status >/dev/null 2>&1; then
         err "gh belum terautentikasi — jalankan: gh auth login (upload & trigger dilewati)"
         git_offer; return 1
@@ -33,7 +97,22 @@ cmd_upload(){
     for pkg in "${pkgs[@]}"; do
         pkg_safe "$pkg" || { warn "nama paket tidak aman, skip: $pkg"; continue; }
         t="$TPL/$pkg/template"; [ -f "$t" ] || { warn "template hilang: $pkg"; continue; }
-        v=$(tpl_field "$t" version); rv=$(tpl_field "$t" revision); rv="${rv:-1}"
+
+        local target_ver="${T4N_UPLOAD_VERSION:-}"
+        if [ -z "$target_ver" ]; then
+            local -a local_vers=(); mapfile -t local_vers < <(_local_versions "$pkg" | sort -u)
+            [ ${#local_vers[@]} -gt 0 ] || die "tidak ada biner lokal untuk $pkg (build dulu?)"
+            if [ ${#local_vers[@]} -eq 1 ]; then
+                target_ver="${local_vers[0]}"
+            else
+                local -a sel_v=()
+                mapfile -t sel_v < <(menu_upload_version "$pkg")
+                [ ${#sel_v[@]} -eq 1 ] || die "upload: pilih TEPAT satu versi untuk $pkg"
+                target_ver="${sel_v[0]}"
+            fi
+        fi
+
+        v="${target_ver%_*}"; rv="${target_ver#*_}"
         names="$pkg
 $(tpl_subpkgs "$t" "$pkg")"
         sup=$(tpl_supported "$pkg" | xargs)
@@ -47,7 +126,6 @@ $(tpl_subpkgs "$t" "$pkg")"
             tags=$(route_tags "$fn" "$arch" "$sup") || tags=""
             [ -n "$tags" ] || { warn "$arch di luar archs: $fn"; continue; }
 
-            # FIXED: filter arch untuk rollback (non-noarch). noarch selalu di-upload.
             if [ -n "${T4N_ROLLBACK_ARCHS:-}" ] && [ "$arch" != "noarch" ]; then
                 if ! in_list "$T4N_ROLLBACK_ARCHS" "$arch"; then
                     info "skip $fn (arch $arch bukan target rollback)"
@@ -71,8 +149,12 @@ $(tpl_subpkgs "$t" "$pkg")"
             info "T4N_SKIP_CI_TRIGGER=1 → trigger CI dilewati (dipicu manual oleh rollback)"
         else
             info "Trigger workflow sekali untuk:$touched"
-            gh workflow run process.yml -R "$GH_REPO" -f tags="$(echo $touched | xargs)"
-            ok "Signing/index jalan di CI. Pantau: gh run watch -R $GH_REPO"
+            if gh workflow run process.yml -R "$GH_REPO" -f tags="$(echo $touched | xargs)"; then
+                ok "Signing/index jalan di CI."
+                _watch_ci_prompt
+            else
+                warn "Gagal trigger CI"
+            fi
         fi
     fi
 

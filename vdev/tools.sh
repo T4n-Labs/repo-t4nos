@@ -2,6 +2,9 @@
 # T4n OS — developer tool. Entry point tipis; logika ada di src/.
 set -euo pipefail
 
+# FIXED: Trap SIGINT (CTRL+C) agar tidak memicu read I/O error dan langsung exit
+trap 'echo -e "\n[!] Dibatalkan." >&2; exit 130' INT
+
 _self="${BASH_SOURCE[0]}"
 while [ -L "$_self" ]; do
     _dir="$(cd -P "$(dirname "$_self")" && pwd)"

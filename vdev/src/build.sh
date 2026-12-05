@@ -12,7 +12,7 @@ menu_pkg(){
     [ "$total" -gt 0 ] || die "tidak ada template di $TPL"
 
     local pages=$(( (total + per - 1) / per )) page=0
-    local start count rows r c li gi colw maxlen cell ans tok sel out
+    local start count rows r c li gi colw maxlen cell ans tok sel out rc
 
     while :; do
         start=$(( page * per ))
@@ -36,9 +36,13 @@ menu_pkg(){
             printf '\n' >&2
         done
 
-        if ! read -rp "[?] Nomor (pisah spasi) / nama paket / n p q: " ans; then
+        _read_prompt "[?] Nomor (pisah spasi) / nama paket / n p q: " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
+        if [ "$rc" -ne 0 ]; then
             die "stdin ditutup — gunakan: tools -b <pkg> -a all"
         fi
+
         case "$ans" in
             q|Q) die "dibatalkan" ;;
             n|N) page=$(( (page + 1) % pages )); continue ;;
@@ -67,7 +71,7 @@ menu_pkg(){
 }
 
 menu_arch(){
-    local pkg="$1" sup=() i a n def ch out=""
+    local pkg="$1" sup=() i a n def ch out="" rc
     mapfile -t sup < <(tpl_supported "$pkg")
     [ ${#sup[@]} -gt 0 ] || die "$pkg: tidak ada arsitektur yang didukung"
 
@@ -80,9 +84,14 @@ menu_arch(){
     printf '    [%d] all\n' "$(( ${#ALL[@]} + 1 ))" >&2
 
     if in_list "${sup[*]}" "$HOST_ARCH"; then def="$HOST_ARCH"; else def="${sup[0]}"; fi
-    if ! read -rp "[?] Choose (pisah spasi, contoh: 1 3 6) [default: $def]: " ch; then
+
+    _read_prompt "[?] Choose (pisah spasi, contoh: 1 3 6) [default: $def]: " ch
+    rc=$?
+    if [ "$rc" -eq 130 ]; then exit 130; fi
+    if [ "$rc" -ne 0 ]; then
         info "stdin ditutup — pakai default: $def"; printf '%s\n' "$def"; return 0
     fi
+
     if [ -z "$ch" ]; then printf '%s\n' "$def"; return 0; fi
 
     local num
@@ -121,11 +130,9 @@ build_summary(){
     printf "${R}[-]${N} %s\n" "${badl:-None}" >&2
 }
 
-# Preflight cross-compile: gagal cepat dengan pesan jelas sebelum xbps-src berjalan
 _cross_preflight(){
     local pkg="$1" x="$2"
 
-    # Native / native-32: tidak butuh cross-toolchain
     target_needs_cross "$x" || return 0
 
     local md; md="$(masterdir_for_target "$x")"
@@ -134,7 +141,6 @@ _cross_preflight(){
         return 1
     fi
 
-    # Cross-toolchain harus tersedia di repo host
     local cpkg; cpkg="$(cross_pkg_for "$x" 2>/dev/null || true)"
     if [ -n "$cpkg" ] && ! xbps-query -R "$cpkg" >/dev/null 2>&1; then
         err "$pkg/$x: $cpkg TIDAK ada di repo host"
@@ -143,7 +149,6 @@ _cross_preflight(){
         return 1
     fi
 
-    # QEMU untuk arch ARM (aarch64/armv6l/armv7l — butuh exe_wrapper & binfmt_misc)
     if ! qemu_available_for "$x"; then
         err "$pkg/$x: qemu-user tidak aktif (binfmt_misc)"
         err "  → jalankan: tools --prep-cross"
@@ -160,7 +165,6 @@ _build_one_arch(){
     mapfile -t f < <(flags_for "$x")
     cmd=(./xbps-src ${xflags[@]+"${xflags[@]}"} ${f[@]+"${f[@]}"} pkg "$pkg")
 
-    # Selalu bersihkan builddir sebelum build untuk mencegah kontaminasi silang
     info "Membersihkan cache build untuk $pkg ($x)..."
     clean_arch_builddir "$x" "$pkg"
 
@@ -237,8 +241,6 @@ _build_impl(){
                 rc=1; continue
             fi
 
-            # Reset salinan template dari pkg-template di setiap iterasi arch
-            # agar mutasi FIX.sh tidak bocor antar arsitektur (misal ke i686)
             if ! tpl_stage_copy "$pkg"; then
                 err "$pkg/$x: staging template gagal — skip arch ini"
                 if [ "$noarch" = 1 ]; then badl="${targets[*]}"; else badl="$badl $x"; fi

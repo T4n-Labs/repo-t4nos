@@ -1,237 +1,127 @@
 # Rollback + Yank: operasi turun versi / hapus versi dari release.
+# Catatan: _gt, _parse_xbps_fn, _release_versions, _published_current,
+# _local_versions, dan _grid_show sudah ada di common.sh.
 
-# === Helper: kalibrasi cmpver ===
-_cmpver_calibrate(){
-    command -v xbps-uhelper >/dev/null 2>&1 || return 1
-    set +e
-    local gt_out gt_rc lt_out lt_rc
-    gt_out=$(xbps-uhelper cmpver 2.0_1 1.0_1 2>/dev/null); gt_rc=$?
-    lt_out=$(xbps-uhelper cmpver 1.0_1 2.0_1 2>/dev/null); lt_rc=$?
-    set -e
-    [ "$gt_out/$gt_rc" = "$lt_out/$lt_rc" ] && return 1
-    printf '%s/%s\n' "$gt_out" "$gt_rc"
+# === Helper: versi dari riwayat git template ===
+_git_versions(){
+    local pkg="$1" rel="pkg-template/$pkg/template" c content v r
+    git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1 || return 0
+    while IFS= read -r c; do
+        content=$(git -C "$REPO_DIR" show "${c}:${rel}" 2>/dev/null) || continue
+        v=$(printf '%s\n' "$content" | sed -n 's/^version=//p' | head -1)
+        r=$(printf '%s\n' "$content" | sed -n 's/^revision=//p' | head -1)
+        [ -n "$v" ] && printf '%s\n' "${v}_${r:-1}"
+    done < <(git -C "$REPO_DIR" log --format=%H -n 30 -- "$rel" 2>/dev/null)
 }
 
-# === Helper: kandidat rollback (versi < current) dari git + release ===
-_gather_lower_versions(){
-    local pkg="$1" cur="$2" GT="$3"
+# === Helper: union semua versi, urut ASC (lama -> baru) ===
+_all_versions(){
+    local pkg="$1" item tv tr
+    tv=$(tpl_field "$TPL/$pkg/template" version)
+    tr=$(tpl_field "$TPL/$pkg/template" revision)
     local -a raw=()
-    local tpl_rel="pkg-template/$pkg/template"
-    local commit content v r item fn vv tag
-
-    if git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-        while IFS= read -r commit; do
-            content=$(git -C "$REPO_DIR" show "${commit}:${tpl_rel}" 2>/dev/null) || continue
-            v=$(printf '%s\n' "$content" | sed -n 's/^version=//p' | head -1)
-            r=$(printf '%s\n' "$content" | sed -n 's/^revision=//p' | head -1)
-            [ -n "$v" ] || continue
-            item="${v}_${r:-1}"
-            in_list "${raw[*]}" "$item" || raw+=("$item")
-        done < <(git -C "$REPO_DIR" log --format="%H" -n 30 -- "$tpl_rel" 2>/dev/null)
-    fi
-
-    local -a check_tags=()
-    if [ -f "$TPL/$pkg/template" ]; then
-        mapfile -t check_tags < <(tpl_supported "$pkg")
-    else
-        check_tags=("${ALL[@]}")
-    fi
-    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-        for tag in "${check_tags[@]}"; do
-            gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || continue
-            while IFS= read -r fn; do
-                if [[ "$fn" =~ ^${pkg}-(.+_([0-9]+))\.([^.]+)\.xbps$ ]]; then
-                    vv="${BASH_REMATCH[1]}"
-                    in_list "${raw[*]}" "$vv" || raw+=("$vv")
-                fi
-            done < <(gh release view "$tag" -R "$GH_REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
+    while IFS= read -r item; do
+        [ -n "$item" ] || continue
+        in_list "${raw[*]}" "$item" || raw+=("$item")
+    done < <({
+        _release_versions "$pkg" | cut -d' ' -f1
+        _local_versions "$pkg"
+        _git_versions "$pkg"
+        printf '%s\n' "${tv}_${tr:-1}"
+    } 2>/dev/null)
+    local -a sorted=() tmp=()
+    local x y ins
+    for x in "${raw[@]}"; do
+        ins=0; tmp=()
+        for y in "${sorted[@]}"; do
+            if [ "$ins" = 0 ] && _gt "$y" "$x"; then tmp+=("$x"); ins=1; fi
+            tmp+=("$y")
         done
-    fi
-
-    local o r2
-    for item in "${raw[@]}"; do
-        [ "$item" = "$cur" ] && continue
-        set +e
-        o=$(xbps-uhelper cmpver "$cur" "$item" 2>/dev/null); r2=$?
-        set -e
-        [ "$o/$r2" = "$GT" ] && printf '%s\n' "$item"
+        [ "$ins" = 0 ] && tmp+=("$x")
+        sorted=("${tmp[@]}")
     done
+    [ ${#sorted[@]} -gt 0 ] && printf '%s\n' "${sorted[@]}"
 }
 
-# === Helper: versi HIGHER dari current, ada di release ===
-find_higher_in_release(){
-    local pkg="$1" cur="$2" GT
-    GT=$(_cmpver_calibrate) || return 1
-
-    local -a check_tags=()
-    if [ -f "$TPL/$pkg/template" ]; then
-        mapfile -t check_tags < <(tpl_supported "$pkg")
-    else
-        check_tags=("${ALL[@]}")
-    fi
-
-    local -A seen=()
-    local tag fn ver_rev arch o r
-    for tag in "${check_tags[@]}"; do
-        gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || continue
-        while IFS= read -r fn; do
-            if [[ "$fn" =~ ^${pkg}-(.+_([0-9]+))\.([^.]+)\.xbps$ ]]; then
-                ver_rev="${BASH_REMATCH[1]}"
-                arch="${BASH_REMATCH[3]}"
-                set +e
-                o=$(xbps-uhelper cmpver "$ver_rev" "$cur" 2>/dev/null); r=$?
-                set -e
-                if [ "$o/$r" = "$GT" ]; then
-                    seen["$ver_rev"]="${seen[$ver_rev]:-} $arch"
-                fi
-            fi
-        done < <(gh release view "$tag" -R "$GH_REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
-    done
-
-    local v
-    for v in "${!seen[@]}"; do
-        printf '%s %s\n' "$v" "${seen[$v]}"
-    done | sort -r
-}
-
-# === Menu: pilih target rollback (< current) ===
+# === Menu versi: header current PUBLISH, pilih SATU target ===
 menu_rollback_target(){
     local pkg="$1"
-    local cur_v cur_r cur
-    cur_v=$(tpl_field "$TPL/$pkg/template" version)
-    cur_r=$(tpl_field "$TPL/$pkg/template" revision); cur_r="${cur_r:-1}"
-    cur="${cur_v}_${cur_r}"
+    local cur_pub; cur_pub=$(_published_current "$pkg")
+    local -a vers=(); mapfile -t vers < <(_all_versions "$pkg")
+    [ ${#vers[@]} -gt 0 ] || { warn "tidak ada versi diketahui untuk $pkg"; return 1; }
+    local -a disp=()
+    local v
+    for v in "${vers[@]}"; do
+        if [ "$v" = "$cur_pub" ]; then disp+=("$v (current)"); else disp+=("$v"); fi
+    done
+    _GRID=("${disp[@]}")
+    local page=1 pages=$(( (${#vers[@]}+_PAGE-1)/_PAGE )) ans tok i rc
+    while :; do
+        _grid_show "Version(Currents : ${cur_pub:-belum ada})" "$page"
+        _read_prompt "[?] Nomor (pisah spasi) / version / n p q: " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
+        if [ "$rc" -ne 0 ]; then die "stdin ditutup"; fi
 
-    local GT
-    GT=$(_cmpver_calibrate) || { err "cmpver tidak tersedia"; return 1; }
-
-    local -a valid=()
-    mapfile -t valid < <(_gather_lower_versions "$pkg" "$cur" "$GT")
-
-    if [ ${#valid[@]} -eq 0 ]; then
-        warn "Tidak ada versi < $cur untuk $pkg" >&2
-        local -a higher_vers=()
-        while IFS=' ' read -r ver _; do
-            [ -n "$ver" ] && higher_vers+=("$ver")
-        done < <(find_higher_in_release "$pkg" "$cur" 2>/dev/null || true)
-
-        if [ ${#higher_vers[@]} -gt 0 ]; then
-            echo "" >&2
-            info "Namun ada versi LEBIH TINGGI di release:" >&2
-            local v
-            for v in "${higher_vers[@]}"; do info "  - $v" >&2; done
-            echo "" >&2
-            info "Kalau maksud Anda MENGHAPUS versi tersebut dari release (bukan rollback)," >&2
-            info "gunakan: tools --yank $pkg:<ver_rev>" >&2
-        fi
-        return 1
-    fi
-
-    # Sort DESC
-    local -a sorted=()
-    local -A used=()
-    local i j best n=${#valid[@]}
-    for ((j=0; j<n; j++)); do
-        best=-1
-        for ((i=0; i<n; i++)); do
-            [ -n "${used[$i]:-}" ] && continue
-            if [ "$best" -lt 0 ]; then best=$i; continue; fi
-            set +e
-            local o3 r3
-            o3=$(xbps-uhelper cmpver "${valid[$i]}" "${valid[$best]}" 2>/dev/null); r3=$?
-            set -e
-            [ "$o3/$r3" = "$GT" ] && best=$i
+        case "$ans" in
+            q|Q) return 1 ;;
+            n|N) page=$(( page % pages + 1 )); continue ;;
+            p|P) page=$(( (page+pages-2) % pages + 1 )); continue ;;
+        esac
+        local -a sel=()
+        for tok in $ans; do
+            if [[ "$tok" =~ ^[0-9]+$ ]]; then
+                i=$((tok-1))
+                if [ "$i" -ge 0 ] && [ "$i" -lt ${#vers[@]} ]; then sel+=("${vers[$i]}")
+                else warn "nomor $tok di luar rentang" >&2; fi
+            else
+                local mv="$tok"; [[ "$mv" =~ _[0-9]+$ ]] || mv="${mv}_1"
+                sel+=("$mv")
+            fi
         done
-        used[$best]=1
-        sorted+=("${valid[$best]}")
+        if [ ${#sel[@]} -eq 1 ]; then printf '%s\n' "${sel[0]}"; return 0; fi
+        warn "pilih TEPAT satu versi target" >&2
     done
-    valid=("${sorted[@]}")
-
-    echo "" >&2
-    info "Rollback — $pkg" >&2
-    echo "    Current: $cur" >&2
-    echo "" >&2
-    info "Pilih target (hanya < $cur):" >&2
-    local i2=1
-    for v in "${valid[@]}"; do
-        printf '    [%d] %s\n' "$i2" "$v" >&2
-        i2=$((i2+1))
-    done
-    printf '    [%d] ketik manual\n' "$i2" >&2
-    echo "" >&2
-
-    local ans=""
-    read -rp "[?] Pilih [default: 1] / q: " ans || ans=""
-    case "$ans" in
-        q|Q) return 1 ;;
-        "") printf '%s\n' "${valid[0]}"; return 0 ;;
-    esac
-    if [[ "$ans" =~ ^[0-9]+$ ]]; then
-        if [ "$ans" -ge 1 ] && [ "$ans" -le ${#valid[@]} ]; then
-            printf '%s\n' "${valid[$((ans-1))]}"; return 0
-        elif [ "$ans" -eq "$i2" ]; then
-            read -rp "Versi manual: " ans || ans=""
-            [ -n "$ans" ] || return 1
-            printf '%s\n' "$ans"; return 0
-        fi
-        warn "Nomor di luar rentang" >&2; return 1
-    fi
-    printf '%s\n' "$ans"
 }
 
-# === Menu: pilih arch (dipakai rollback & yank) ===
+# === Menu arch: grid alfabetis + all, multi-select ===
 menu_rollback_arch(){
     local pkg="$1" target="$2"
-    local sup=() a i
-    mapfile -t sup < <(tpl_supported "$pkg")
+    local -a sup=(); mapfile -t sup < <(tpl_supported "$pkg")
     [ ${#sup[@]} -gt 0 ] || die "$pkg: tidak ada arsitektur"
+    if tpl_is_noarch "$pkg"; then printf '%s\n' "${sup[@]}"; return 0; fi
+    mapfile -t sup < <(printf '%s\n' "${sup[@]}" | sort)
+    local -a disp=("${sup[@]}" "all")
+    _GRID=("${disp[@]}")
+    local page=1 pages=$(( (${#disp[@]}+_PAGE-1)/_PAGE )) ans tok i out="" rc
+    while :; do
+        _grid_show "Archs" "$page"
+        _read_prompt "[?] Nomor (pisah spasi) / archs / n p q: " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
+        if [ "$rc" -ne 0 ]; then die "stdin ditutup"; fi
 
-    if tpl_is_noarch "$pkg"; then
-        printf '%s\n' "${sup[@]}"
-        return 0
-    fi
-
-    echo "" >&2
-    info "Architecture — $pkg ($target)" >&2
-    i=1
-    for a in "${ALL[@]}"; do
-        if in_list "${sup[*]}" "$a"; then
-            printf '    [%d] %s\n' "$i" "$a" >&2
-        fi
-        i=$((i+1))
+        case "$ans" in
+            q|Q) die "dibatalkan" ;;
+            n|N) page=$(( page % pages + 1 )); continue ;;
+            p|P) page=$(( (page+pages-2) % pages + 1 )); continue ;;
+        esac
+        out=""
+        for tok in $ans; do
+            local pick=""
+            if [[ "$tok" =~ ^[0-9]+$ ]]; then
+                i=$((tok-1))
+                [ "$i" -ge 0 ] && [ "$i" -lt ${#disp[@]} ] && pick="${disp[$i]}"
+            elif [ "$tok" = all ] || in_list "${sup[*]}" "$tok"; then
+                pick="$tok"
+            fi
+            [ -n "$pick" ] || { warn "pilihan '$tok' diabaikan" >&2; continue; }
+            if [ "$pick" = all ]; then printf '%s\n' "${sup[@]}"; return 0; fi
+            in_list "$out" "$pick" || out="$out $pick"
+        done
+        if [ -n "$out" ]; then printf '%s\n' $out; return 0; fi
+        warn "tidak ada arch valid dipilih" >&2
     done
-    printf '    [%d] all (semua arch)\n' "$i" >&2
-    echo "" >&2
-
-    local ch=""
-    read -rp "[?] Choose (pisah spasi) [default: all]: " ch || ch=""
-    ch="${ch:-all}"
-
-    local out="" num idx matched
-    for num in $ch; do
-        if [ "$num" = "all" ]; then
-            printf '%s\n' "${sup[@]}"; return 0
-        fi
-        if [[ "$num" =~ ^[0-9]+$ ]]; then
-            idx=1
-            matched=0
-            for a in "${sup[@]}"; do
-                if [ "$idx" = "$num" ]; then
-                    in_list "$out" "$a" || out="$out $a"
-                    matched=1; break
-                fi
-                idx=$((idx+1))
-            done
-            [ "$matched" = 1 ] || warn "nomor $num di luar rentang" >&2
-        elif in_list "${sup[*]}" "$num"; then
-            in_list "$out" "$num" || out="$out $num"
-        else
-            warn "pilihan '$num' diabaikan" >&2
-        fi
-    done
-
-    [ -n "$out" ] || die "tidak ada arsitektur valid dipilih"
-    printf '%s\n' $out
 }
 
 # === Helper: konfirmasi + trigger yank ===
@@ -246,12 +136,13 @@ _yank_trigger(){
 
     if [ "$yes" != 1 ]; then
         info "Akan yank: $spec"
-        local ans=""
-        read -rp "Lanjut? [y/N] " ans || ans=""
+        local ans="" rc
+        _read_prompt "Lanjut? [y/N] " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
         [[ ${ans,,} == y* ]] || { info "dibatalkan"; return 1; }
     fi
 
-    # Hitung tags dari paket yang di-yank
     local tags_used="" e pkg arch a
     IFS=',' read -ra entries <<< "$spec"
     for e in "${entries[@]}"; do
@@ -278,7 +169,7 @@ _yank_trigger(){
     info "Trigger CI: tags=\"$tags_used\" yank=\"$spec\""
     if gh workflow run process.yml -R "$GH_REPO" -f tags="$tags_used" -f yank="$spec"; then
         ok "CI triggered"
-        info "Pantau: gh run watch -R $GH_REPO"
+        _watch_ci_prompt
         return 0
     fi
     err "gagal trigger CI. Manual:"
@@ -301,7 +192,6 @@ cmd_yank(){
         esac
     done
 
-    # Interactive jika tanpa spec
     if [ -z "$spec" ]; then
         local pkgs=()
         mapfile -t pkgs < <(menu_pkg)
@@ -316,9 +206,8 @@ cmd_yank(){
         fi
 
         info "Yank — $pkg"
-        [ -n "$cur" ] && info "Template current: $cur"
+        [ -n "$cur" ] && info "  Template current: $cur"
 
-        # Kumpulkan versi dari release (bukan current)
         local -a cands=()
         local -A cand_arch=()
         local tag fn ver_rev arch
@@ -331,9 +220,9 @@ cmd_yank(){
         for tag in "${check_tags[@]}"; do
             gh release view "$tag" -R "$GH_REPO" >/dev/null 2>&1 || continue
             while IFS= read -r fn; do
-                if [[ "$fn" =~ ^${pkg}-(.+_([0-9]+))\.([^.]+)\.xbps$ ]]; then
-                    ver_rev="${BASH_REMATCH[1]}"
-                    arch="${BASH_REMATCH[3]}"
+                if _parse_xbps_fn "$pkg" "$fn"; then
+                    ver_rev="$_VER_REV"
+                    arch="$_ARCH"
                     [ "$ver_rev" = "$cur" ] && continue
                     if [ -z "${cand_arch[$ver_rev]:-}" ]; then
                         cands+=("$ver_rev")
@@ -356,8 +245,12 @@ cmd_yank(){
         done
         echo "" >&2
 
-        local ans=""
-        read -rp "[?] Pilih versi (pisah spasi) / all / q: " ans || ans=""
+        local ans="" rc
+        _read_prompt "[?] Pilih versi (pisah spasi) / all / q: " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
+        if [ "$rc" -ne 0 ]; then die "tidak ada dipilih"; fi
+
         case "$ans" in
             q|Q) die "dibatalkan" ;;
             "") die "tidak ada dipilih" ;;
@@ -379,7 +272,6 @@ cmd_yank(){
         fi
         [ ${#selected[@]} -gt 0 ] || die "tidak ada pilihan valid"
 
-        # Arch menu: hanya jika 1 versi. Multi-versi → semua arch.
         if [ ${#selected[@]} -eq 1 ]; then
             local sel_ver="${selected[0]}"
             local arch_sel=() all_sup=()
@@ -387,10 +279,8 @@ cmd_yank(){
             mapfile -t arch_sel < <(menu_rollback_arch "$pkg" "$sel_ver")
 
             if [ ${#arch_sel[@]} -eq ${#all_sup[@]} ]; then
-                # Semua arch → bare spec (semua tag)
                 spec="$pkg:$sel_ver"
             else
-                # Sebagian arch → @arch per arch
                 local a2
                 for a2 in "${arch_sel[@]}"; do
                     if [ -n "$spec" ]; then
@@ -401,7 +291,6 @@ cmd_yank(){
                 done
             fi
         else
-            # Multi-versi → semua arch untuk tiap versi
             local v
             for v in "${selected[@]}"; do
                 if [ -n "$spec" ]; then
@@ -416,7 +305,7 @@ cmd_yank(){
     _yank_trigger "$spec" "$yes"
 }
 
-# === cmd_rollback: rollback + fallback yank jika stuck ===
+# === cmd_rollback: interaktif 3 menu + auto-yank / republish ===
 cmd_rollback(){
     local pkg="" target="" yes=0
     while [ $# -gt 0 ]; do
@@ -431,27 +320,24 @@ cmd_rollback(){
                 shift ;;
         esac
     done
-
     need gh
     ensure_env
-
     if [ -z "$pkg" ]; then
-        mapfile -t pkg_arr < <(menu_pkg)
-        [ ${#pkg_arr[@]} -eq 1 ] || die "rollback: pilih TEPAT satu paket"
-        pkg="${pkg_arr[0]}"
+        local -a pa=(); mapfile -t pa < <(menu_pkg)
+        [ ${#pa[@]} -eq 1 ] || die "rollback: pilih TEPAT satu paket"
+        pkg="${pa[0]}"
     fi
     pkg_safe "$pkg" || die "nama paket tidak aman: '$pkg'"
     [ -f "$TPL/$pkg/template" ] || die "template tidak ada: $TPL/$pkg/template"
 
-    local cur_v cur_r cur
-    cur_v=$(tpl_field "$TPL/$pkg/template" version)
-    cur_r=$(tpl_field "$TPL/$pkg/template" revision); cur_r="${cur_r:-1}"
-    cur="${cur_v}_${cur_r}"
+    local cur_pub tpl_v tpl_r tpl_cur
+    cur_pub=$(_published_current "$pkg")
+    tpl_v=$(tpl_field "$TPL/$pkg/template" version)
+    tpl_r=$(tpl_field "$TPL/$pkg/template" revision); tpl_r="${tpl_r:-1}"
+    tpl_cur="${tpl_v}_${tpl_r}"
 
     if [ -z "$target" ]; then
-        if ! target=$(menu_rollback_target "$pkg"); then
-            die "dibatalkan"
-        fi
+        target=$(menu_rollback_target "$pkg") || die "dibatalkan"
     fi
     local tgt_v tgt_r
     if [[ "$target" =~ ^(.+)_([0-9]+)$ ]]; then
@@ -461,120 +347,115 @@ cmd_rollback(){
     fi
     target="${tgt_v}_${tgt_r}"
 
-    # State: target == current → mungkin butuh YANK
-    if [ "$target" = "$cur" ]; then
-        warn "target == current ($cur)"
-        local -a higher=()
-        while IFS=' ' read -r ver _; do
-            [ -n "$ver" ] && higher+=("$ver")
-        done < <(find_higher_in_release "$pkg" "$cur" 2>/dev/null || true)
-
-        if [ ${#higher[@]} -gt 0 ]; then
-            echo "" >&2
-            info "Ada versi LEBIH TINGGI di release (kemungkinan butuh yank):" >&2
-            local v
-            for v in "${higher[@]}"; do info "  - $v" >&2; done
-            echo "" >&2
-            info "Kalau maksud Anda MENGHAPUS versi tersebut dari release, jalankan:" >&2
-            info "  tools --yank $pkg:${higher[*]}" >&2
-            echo "" >&2
-            if [ "$yes" != 1 ]; then
-                local ans=""
-                read -rp "Yank versi tersebut sekarang? [y/N] " ans || ans=""
-                if [[ ${ans,,} == y* ]]; then
-                    local spec=""
-                    for v in "${higher[@]}"; do
-                        if [ -n "$spec" ]; then spec="$spec,$pkg:$v"
-                        else spec="$pkg:$v"
-                        fi
-                    done
-                    return $(_yank_trigger "$spec" 1; echo $?)
-                fi
-            fi
-        fi
-        die "tidak ada yang dilakukan"
+    # mode: republish (== current publish) / publish (belum ada) / rollback (< current)
+    local mode="rollback"
+    if [ -z "$cur_pub" ]; then
+        mode="publish"
+    elif [ "$target" = "$cur_pub" ]; then
+        mode="republish"
+    elif _gt "$target" "$cur_pub"; then
+        die "target ($target) > current publish ($cur_pub). Itu UPGRADE, bukan rollback (pakai -b lalu -u)."
     fi
 
-    local GT
-    GT=$(_cmpver_calibrate) || die "cmpver tidak tersedia"
-    set +e
-    local cmp_o cmp_r
-    cmp_o=$(xbps-uhelper cmpver "$cur" "$target" 2>/dev/null); cmp_r=$?
-    set -e
-    if [ "$cmp_o/$cmp_r" != "$GT" ]; then
-        die "target ($target) >= current ($cur). Rollback harus ke versi LEBIH RENDAH."
-    fi
-
-    local sel_archs=() all_sup=()
+    local -a sel=() all_sup=()
     mapfile -t all_sup < <(tpl_supported "$pkg")
     [ ${#all_sup[@]} -gt 0 ] || die "$pkg: tidak ada arch"
-
-    if tpl_is_noarch "$pkg"; then
-        sel_archs=("${all_sup[@]}")
-        info "noarch: rollback semua ${#all_sup[@]} tag"
-    elif [ "$yes" = 1 ]; then
-        sel_archs=("${all_sup[@]}")
-        info "Mode --yes: rollback semua ${#all_sup[@]} arch"
+    if tpl_is_noarch "$pkg" || [ "$yes" = 1 ]; then
+        sel=("${all_sup[@]}")
     else
-        mapfile -t sel_archs < <(menu_rollback_arch "$pkg" "$target")
+        mapfile -t sel < <(menu_rollback_arch "$pkg" "$target")
     fi
-    [ ${#sel_archs[@]} -gt 0 ] || die "tidak ada arch dipilih"
+    [ ${#sel[@]} -gt 0 ] || die "tidak ada arch dipilih"
+
+    # daftar yank = versi release > target
+    local -a yank_vers=()
+    local yv ya
+    while IFS=' ' read -r yv ya; do
+        [ -n "$yv" ] || continue
+        if _gt "$yv" "$target"; then
+            in_list "${yank_vers[*]}" "$yv" || yank_vers+=("$yv")
+        fi
+    done < <(_release_versions "$pkg")
 
     echo "" >&2
     info "Plan rollback:" >&2
-    echo "    Package     : $pkg" >&2
-    echo "    Current     : $cur" >&2
-    echo "    Target      : $target" >&2
-    echo "    Rollback on : ${sel_archs[*]}" >&2
-    if [ ${#sel_archs[@]} -lt ${#all_sup[@]} ]; then
-        local not_r="" a2
-        for a2 in "${all_sup[@]}"; do
-            in_list "${sel_archs[*]}" "$a2" || not_r="$not_r $a2"
-        done
-        echo "    Not touched :${not_r}" >&2
+    echo "    Package        : $pkg" >&2
+    echo "    Current publish: ${cur_pub:-belum ada}" >&2
+    echo "    Template       : $tpl_cur" >&2
+    echo "    Target         : $target" >&2
+    echo "    Mode           : $mode" >&2
+    echo "    Archs          : ${sel[*]}" >&2
+    if [ ${#yank_vers[@]} -gt 0 ]; then
+        echo "    Yank (auto)    : ${yank_vers[*]}" >&2
     fi
     echo "" >&2
-
     if [ "$yes" != 1 ]; then
-        warn "User dengan $cur terinstall TIDAK auto-downgrade."
-        local ans=""
-        read -rp "Lanjut rollback $pkg: $cur → $target? [y/N] " ans || ans=""
+        warn "User dengan versi terinstall TIDAK auto-downgrade."
+        local ans="" rc
+        _read_prompt "Lanjut? [y/N] " ans
+        rc=$?
+        if [ "$rc" -eq 130 ]; then exit 130; fi
         [[ ${ans,,} == y* ]] || { info "dibatalkan"; return 1; }
     fi
 
-    local bak_v="$cur_v" bak_r="$cur_r"
-    info "STEP 1/4: build target ($target)..."
-    sed -i "s/^version=.*/version=${tgt_v}/" "$TPL/$pkg/template"
-    sed -i "s/^revision=.*/revision=${tgt_r}/" "$TPL/$pkg/template"
-
-    local rc=0
-    _build_impl force "$pkg" -a "${sel_archs[*]}" || rc=$?
-    if [ "$rc" != 0 ]; then
-        warn "build gagal — restore template ke ${bak_v}_${bak_r}"
-        sed -i "s/^version=.*/version=${bak_v}/" "$TPL/$pkg/template"
-        sed -i "s/^revision=.*/revision=${bak_r}/" "$TPL/$pkg/template"
-        die "rollback dibatalkan: build gagal, release tidak disentuh"
+    # STEP 1: pastikan biner target ada; build yang kurang
+    local -a missing=()
+    local a fn
+    if tpl_is_noarch "$pkg"; then
+        [ -f "$VP/hostdir/binpkgs/${pkg}-${target}.noarch.xbps" ] || missing=("noarch")
+    else
+        for a in "${sel[@]}"; do
+            fn="$VP/hostdir/binpkgs/${pkg}-${target}.${a}.xbps"
+            [ -f "$fn" ] || missing+=("$a")
+        done
     fi
-    ok "build target $target berhasil"
+    local bak_v="$tpl_v" bak_r="$tpl_r"
+    if [ "$tpl_cur" != "$target" ]; then
+        sed -i "s/^version=.*/version=${tgt_v}/" "$TPL/$pkg/template"
+        sed -i "s/^revision=.*/revision=${tgt_r}/" "$TPL/$pkg/template"
+    fi
 
-    info "STEP 2/4: upload $target..."
-    if ! T4N_SKIP_CI_TRIGGER=1 T4N_ROLLBACK_ARCHS="${sel_archs[*]}" cmd_upload "$pkg"; then
+    if [ ${#missing[@]} -gt 0 ]; then
+        info "STEP 1/3: build $target (arch kurang: ${missing[*]})..."
+        if ! _build_impl force "$pkg" -a "${sel[*]}"; then
+            sed -i "s/^version=.*/version=${bak_v}/" "$TPL/$pkg/template"
+            sed -i "s/^revision=.*/revision=${bak_r}/" "$TPL/$pkg/template"
+            die "build gagal; template dipulihkan, release tidak disentuh"
+        fi
+    else
+        info "STEP 1/3: biner $target sudah ada (${#sel[@]} arch) — skip build"
+    fi
+
+    # STEP 2: upload target, CI ditahan
+    info "STEP 2/3: upload $target (CI ditahan)..."
+    if ! T4N_SKIP_CI_TRIGGER=1 T4N_ROLLBACK_ARCHS="${sel[*]}" T4N_UPLOAD_VERSION="$target" cmd_upload "$pkg"; then
         warn "upload gagal — rollback parsial (template = target)"
         die "upload gagal; periksa GH auth lalu tools -u $pkg"
     fi
     ok "upload $target selesai"
 
-    info "STEP 3/4: trigger CI yank=$cur..."
-    local yank_str="" tag
-    for tag in "${sel_archs[@]}"; do
-        if [ -n "$yank_str" ]; then yank_str="$yank_str,$pkg:$cur@$tag"
-        else yank_str="$pkg:$cur@$tag"
+    # STEP 3: trigger CI yank current
+    if [ -n "$cur_pub" ] && [ "$cur_pub" != "$target" ]; then
+        info "STEP 3/3: trigger CI yank=$cur_pub..."
+        local yank_str="" tag
+        for tag in "${sel[@]}"; do
+            if [ -n "$yank_str" ]; then yank_str="$yank_str,$pkg:$cur_pub@$tag"
+            else yank_str="$pkg:$cur_pub@$tag"
+            fi
+        done
+        _yank_trigger "$yank_str" 1 || return 1
+    else
+        info "STEP 3/3: trigger CI index (tanpa yank)..."
+        if gh workflow run process.yml -R "$GH_REPO" -f tags="${sel[*]}" -f yank=""; then
+            ok "CI triggered"
+            _watch_ci_prompt
+        else
+            die "gagal trigger CI"
         fi
-    done
-    _yank_trigger "$yank_str" 1 || return 1
+    fi
 
     echo "" >&2
-    ok "Rollback $pkg: $cur → $target (${#sel_archs[@]} arch)" >&2
+    ok "Rollback $pkg: $cur_pub → $target (${#sel[@]} arch)" >&2
     info "Setelah CI selesai, user baru dapat $target" >&2
     return 0
 }
