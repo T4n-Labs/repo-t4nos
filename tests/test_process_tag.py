@@ -206,10 +206,15 @@ class ProcessTag(T.TestCase):
         self.assertTrue(r.upload_before_delete())
 
     # ── (c4) .sig2 yatim, tag kosong ──
-    def test_orphan_sig2_is_removed_without_reindex(self):
+    def test_orphan_sig2_is_removed_and_only_repodata_is_refreshed(self):
         z = self.pkg("zvc", "1.0_1")
-        r = self.run_tag([(z, T1), (z + ".sig2", T2), ("x86_64-repodata", T3), ("ghost-0.9_1.x86_64.xbps.sig2", T1)])
-        self.assertEqual((r.rc, r.events), (0, ["DELETE ghost-0.9_1.x86_64.xbps.sig2"]), r.out)
+        r = self.run_tag([(z, T1), (z + ".sig2", T2), ("x86_64-repodata", T3),
+                          ("ghost-0.9_1.x86_64.xbps.sig2", T1)])
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertIn("DELETE ghost-0.9_1.x86_64.xbps.sig2", r.events)
+        self.assertFalse(r.has("SIGN-PKG"), "paket yang sudah bertanda tangan tidak perlu di-sign ulang")
+        self.assertIn("x86_64-repodata", r.uploads)
+        self.assertTrue(r.upload_before_delete(), r.events)
 
     def test_orphan_sig2_is_removed_after_upload_when_there_is_work(self):
         z = self.pkg("zvc", "1.0_1")
@@ -347,15 +352,35 @@ class ProcessTag(T.TestCase):
         self.assertEqual(r2.events, r3.events)
 
     def test_yank_parameter_prunes_specific_version(self):
-        """Pastikan versi di YANK tidak masuk index dan masuk daftar prune."""
-        # Setup: buat 2 versi (1.0_1 dan 1.0_2), lalu jalankan dengan YANK="pkg:1.0_2"
-        # ... (setup stub gh dan xbps-rindex) ...
-        env = T.clean_env(TAG="x86_64", YANK="pkg:1.0_2", GH_REPO="dummy/repo")
-        # ... (jalankan process-tag.sh) ...
-        # Assert: 
-        # 1. Output tidak memuat "pkg-1.0_2" di daftar verified.
-        # 2. Output memuat "pkg-1.0_2" di daftar prune.
-        # 3. Stub `gh release delete-asset` dipanggil untuk pkg-1.0_2.
+        """YANK=<pkg>:<ver_rev> harus membuang versi itu, bukan versi lain."""
+        old, new = self.pkg("tpkg", "1.0_1"), self.pkg("tpkg", "1.0_2")
+        r = self.run_tag([(old, T1), (old + ".sig2", T2), (new, T1), (new + ".sig2", T2),
+                          ("x86_64-repodata", T3)], YANK="tpkg:1.0_2")
+        self.assertEqual(r.rc, 0, r.out)
+        idx = [e for e in r.events if e.startswith("INDEX")][0]
+        self.assertIn(old, idx)
+        self.assertNotIn("tpkg-1.0_2", idx)
+        self.assertIn(new, r.deletes)
+        self.assertIn(new + ".sig2", r.deletes)
+        self.assertTrue(r.upload_before_delete(), r.events)
+
+    def test_yank_with_foreign_arch_does_not_yank_on_this_tag(self):
+        old, new = self.pkg("tpkg", "1.0_1"), self.pkg("tpkg", "1.0_2")
+        r = self.run_tag([(old, T1), (old + ".sig2", T2), (new, T3),
+                          ("x86_64-repodata", T2)], YANK="tpkg:1.0_2@aarch64")
+        self.assertEqual(r.rc, 0, r.out)
+        idx = [e for e in r.events if e.startswith("INDEX")][0]
+        self.assertIn(new, idx)
+        self.assertIn(old, r.deletes)
+
+    def test_yank_all_versions_empties_release_and_repodata(self):
+        old, new = self.pkg("tpkg", "1.0_1"), self.pkg("tpkg", "1.0_2")
+        r = self.run_tag([(old, T1), (new, T1), ("x86_64-repodata", T2)],
+                         YANK="tpkg:1.0_1,tpkg:1.0_2")
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertIn(old, r.deletes)
+        self.assertIn(new, r.deletes)
+        self.assertIn("x86_64-repodata", r.deletes)
 
 
 def subprocess_run(cmd, cwd, env):

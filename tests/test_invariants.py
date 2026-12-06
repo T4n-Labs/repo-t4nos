@@ -21,11 +21,9 @@ def rd(*p):
     return T.read(os.path.join(R, *p))
 
 
-def walk(skip=(".git",)):
-    for d, dirs, files in os.walk(R):
-        dirs[:] = [x for x in dirs if x not in skip]
-        for f in files:
-            yield os.path.relpath(os.path.join(d, f), R)
+def walk(skip=T.REPO_SKIP_DIRS):
+    """Berkas repo saja: .git dan clone sementara void-packages/ selalu dilewati."""
+    yield from T.repo_files(skip)
 
 
 def code_lines(text):
@@ -41,7 +39,7 @@ class Invariants(T.TestCase):
 
     def test_inv1_no_private_key_material(self):
         pat = re.compile("BEGIN " + "(RSA |OPENSSH |EC |DSA )?" + "PRIVATE KEY")
-        hits = [f for f in walk() if pat.search(T.read(os.path.join(R, f)))]
+        hits = [f for f in walk() if pat.search(T.read_if_file(os.path.join(R, f)))]
         self.assertEqual(hits, [])
 
     def test_inv1_gitignore_blocks_binaries(self):
@@ -105,8 +103,12 @@ class Invariants(T.TestCase):
     def test_inv4_upload_precedes_prune_statically(self):
         t = rd(".github", "workflows", "process-tag.sh")
         up = t.index('gh release upload "$TAG" "${up[@]}" --clobber')
-        pr = t.index('cut -f2 "$WORK/prune_map" | sort -u > "$WORK/prune"')
-        self.assertLess(up, pr)
+        # Loop prune utama adalah kemunculan TERAKHIR "$WORK/prune" (yang pertama
+        # berada di cabang semua-yanked yang memang tidak meng-upload apa pun).
+        pr = t.rindex('done < "$WORK/prune"')
+        self.assertLess(up, pr, "upload repodata/sig2 harus mendahului prune")
+        self.assertIn("prune TERAKHIR", t[up:pr], "prune utama harus setelah upload")
+        self.assertIn("delete_orphans", t[up:], "orphan hanya boleh dihapus setelah upload")
 
     # ── Invarian 5: verifikasi isi paket via props.plist ──
     def test_inv5_props_plist_verification(self):
@@ -210,7 +212,9 @@ class Invariants(T.TestCase):
 
     def test_fix_sh_requires_trust_before_execution_and_scrubs_secrets(self):
         t = rd("vdev", "src", "env.sh")
-        body = t[t.index("fix_run(){"):t.index("# Pulihkan file yang dimutasi")]
+        start = t.index("fix_run(){")
+        end = t.index("\nfix_revert(){", start)
+        body = t[start:end]
         self.assertLess(body.index('_fix_trusted "$pkg" "$fix"'), body.index("./FIX.sh"))
         self.assertIn("_fix_scrub", body)
         self.assertEqual(t.count("./FIX.sh"), 1, "FIX.sh hanya boleh dieksekusi di satu tempat (fix_run)")

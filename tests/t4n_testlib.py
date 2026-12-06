@@ -20,8 +20,51 @@ VERBOSITY = 2 if os.environ.get("T4N_VERBOSE") == "1" else 1
 ALL_TAGS = ["x86_64", "x86_64-musl", "aarch64", "aarch64-musl",
             "armv6l", "armv6l-musl", "armv7l", "armv7l-musl", "i686"]
 GEN_JSON = os.path.join(REPO, ".github", "workflows", "gen-json.py")
+# `void-packages/` adalah clone besar milik developer (di-.gitignore) dan bukan
+# bagian dari repo ini: semua pemeriksaan statis WAJIB melewatinya.
+REPO_SKIP_DIRS = {".git", "void-packages"}
 
 _dirs = []
+_STUB_DIR = None
+
+
+def stub_bin_dir():
+    """Direktori stub global: `xbps-uhelper arch` dkk. TIDAK pernah memakai biner asli."""
+    global _STUB_DIR
+    if _STUB_DIR is not None:
+        return _STUB_DIR
+    d = tempfile.mkdtemp(prefix="t4n-stubs.", dir=os.environ.get("T4N_TMP") or None)
+    _dirs.append(d)
+    helper = os.path.join(d, "xbps-uhelper")
+    with open(helper, "w", encoding="utf-8") as f:
+        f.write("""#!/usr/bin/env python3
+import re, sys
+cmd = sys.argv[1]
+if cmd == "arch":
+    print("x86_64")
+elif cmd == "getpkgname":
+    print(re.sub(r"-[^-]*$", "", sys.argv[2]))
+elif cmd == "cmpver":
+    def key(v):
+        rev, base = 1, v
+        m = re.match(r"^(.*)_(\\d+)$", v)
+        if m:
+            base, rev = m.group(1), int(m.group(2))
+        parts = []
+        for p in re.split(r"[.]", base):
+            parts.append((0, int(p)) if p.isdigit() else (1, p))
+        return (parts, rev)
+    a, b = key(sys.argv[2]), key(sys.argv[3])
+    sys.exit(1 if a > b else (255 if a < b else 0))
+""")
+    os.chmod(helper, 0o755)
+    for name in ("xbps-query", "bsdtar", "xbps-rindex"):
+        p = os.path.join(d, name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\nexit 0\n")
+        os.chmod(p, 0o755)
+    _STUB_DIR = d
+    return d
 
 
 def _cleanup():
@@ -45,10 +88,12 @@ def mkdtemp(prefix="t4n-py."):
 
 
 def write(path, text, mode=None, newline=None):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    """Tulis berkas; buat direktori induk bila perlu (juga untuk path relatif)."""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline=newline) as f:
         f.write(text)
-    if mode:
+    if mode is not None:
         os.chmod(path, mode)
 
 
@@ -57,9 +102,38 @@ def read(path):
         return f.read()
 
 
+def read_if_file(path):
+    """Baca hanya berkas reguler (mengabaikan symlink rusak/direktori)."""
+    try:
+        if not os.path.isfile(path):
+            return ""
+        return read(path)
+    except OSError:
+        return ""
+
+
+def repo_files(skip=None):
+    """Path relatif seluruh berkas repo, melewati .git dan void-packages/."""
+    skipped = set(REPO_SKIP_DIRS if skip is None else skip)
+    for d, dirs, files in os.walk(REPO):
+        dirs[:] = sorted(x for x in dirs if x not in skipped)
+        for f in sorted(files):
+            yield os.path.relpath(os.path.join(d, f), REPO)
+
+
 def clean_env(**extra):
     env = {k: v for k, v in os.environ.items()
            if k not in ("GH_TOKEN", "GITHUB_TOKEN", "SIGN_KEY", "SIGNEDBY", "TAG", "GH_REPO")}
+    # Jangan pernah menulis __pycache__ ke dalam repo selama suite berjalan.
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env.setdefault("LC_ALL", "C")
+    stub = stub_bin_dir()
+    if "PATH" in extra:
+        # PATH eksplisit milik test (mis. process-tag) tetap menang; stub hanya cadangan.
+        p = extra["PATH"]
+        extra["PATH"] = p if stub in p.split(os.pathsep) else p + os.pathsep + stub
+    else:
+        env["PATH"] = stub + os.pathsep + env.get("PATH", "")
     env.update(extra)
     return env
 
@@ -114,6 +188,13 @@ class TestCase(unittest.TestCase):
 def no_comments(text):
     """Buang baris komentar penuh (# ...) — untuk pemeriksaan kata terlarang."""
     return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+
+
+def signal_name(signum):
+    try:
+        return signal.Signals(signum).name
+    except ValueError:
+        return "SIG%d" % signum
 
 
 def main():

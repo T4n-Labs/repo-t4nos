@@ -34,7 +34,8 @@ strip_ansi() { sed 's/\x1b\[[0-9;]*m//g'; }
 # TPL / VP / HOST_ARCH setelah di-source. HOST_ARCH default x86_64 agar hasil deterministik.
 t4n_src() {
   local m s=""
-  for m in common template env build upload git search; do s+=". \"$T4N_REPO/vdev/src/$m.sh\"; "; done
+  # Urutan penting: common menyediakan helper yang dipakai rollback.sh.
+  for m in common template env build upload git search rollback; do s+=". \"$T4N_REPO/vdev/src/$m.sh\"; "; done
   s+='TPL="${T_TPL:-$TPL}"; VP="${T_VP:-$VP}"; HOST_ARCH="${T_HOST:-x86_64}"; '
   printf '%s' "$s"
 }
@@ -45,3 +46,6 @@ t4n_summary() {
   printf '\n%s: %d lulus, %d gagal\n' "${1:-suite}" "$T4N_PASS" "$T4N_FAIL"
   [ "$T4N_FAIL" -eq 0 ]
 }
+
+# skip "nama" "alasan" — untuk prasyarat opsional (mis. setsid tidak ada).
+skip() { printf '  SKIP %s (%s)\n' "$1" "${2:-tidak tersedia}"; }

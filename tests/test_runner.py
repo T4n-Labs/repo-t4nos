@@ -88,11 +88,12 @@ class Runner(T.TestCase):
         self.assertEqual(self.leftovers(), [], "direktori sementara tidak dibersihkan setelah SIGTERM")
 
     def test_runner_never_writes_into_repo(self):
-        before = subprocess.run(["bash", "-c", "find . -path ./.git -prune -o -type f -printf '%p %s %T@\\n' | sort"],
-                                cwd=T.REPO, capture_output=True, text=True).stdout
+        # void-packages/ adalah clone developer (di-.gitignore), bukan bagian repo ini.
+        find = ("find . -path ./.git -prune -o -path ./void-packages -prune -o "
+                "-type f -printf '%p %s %T@\\n' | sort")
+        before = subprocess.run(["bash", "-c", find], cwd=T.REPO, capture_output=True, text=True).stdout
         run(["syntax", "gen_json", "parser_parity"], self.tmp)
-        after = subprocess.run(["bash", "-c", "find . -path ./.git -prune -o -type f -printf '%p %s %T@\\n' | sort"],
-                               cwd=T.REPO, capture_output=True, text=True).stdout
+        after = subprocess.run(["bash", "-c", find], cwd=T.REPO, capture_output=True, text=True).stdout
         self.assertEqual(before, after, "suite mengubah berkas di dalam repo")
         self.assertFalse(os.path.exists(os.path.join(T.REPO, "tests", "__pycache__")))
 
