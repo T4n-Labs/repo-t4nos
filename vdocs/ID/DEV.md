@@ -37,7 +37,7 @@ repo-t4nos/
 │   └── test.yml                # workflow TEST (contents: read, tanpa secret) → tests/run.sh
 ├── json/<tag>/packages.json    # ×9, di-commit balik oleh CI
 ├── keys/key.pem.pub            # satu-satunya file key yang publik
-├── pkg-template/<pkg>/template # flat, tanpa folder kategori (saat ini: radare2, tpkg, zvc; opsional FIX.sh per paket)
+├── pkg-template/<pkg>/template # satu folder per paket
 ├── vdev/
 │   ├── tools.sh                # dispatcher tipis
 │   ├── DNS-check.sh            # uji domain/Worker read-only (§13)
@@ -141,7 +141,7 @@ mencoba build musl dan gagal.
 ⚠️ **`noarch` bukan aturan pukul rata.** Aman hanya bila paket tidak punya ELF
 terkompilasi **dan** tidak ada dependensi dengan batas versi yang di-generate
 otomatis. Contoh klasik: paket Python `build_style=python3-pep517` (mis. `letx`,
-yang templatenya sudah dirapikan dari `pkg-template/` pada snapshot ini) membawa
+yang masih ada di `pkg-template/` pada snapshot ini) dapat membawa
 `run_depends: python3>=3.14.0_1<3.15.0_1` yang di-generate dari host build;
 menjadikannya `noarch` mengunci satu batas dari host yang bisa tidak terpuaskan
 di arsitektur lain. Lihat §14.
@@ -168,17 +168,16 @@ bash -c '. vdev/src/common.sh; . vdev/src/template.sh; expand_archs "x86_64* ~x8
 
 ## 5. Membuat Paket Baru
 
-`pkg-template/tpkg/template` (isi persis berkas di repositori saat ini):
+`pkg-template/tpkg/template`:
 
 ```sh
 # Template file for 'tpkg'
 pkgname=tpkg
 version=1.1.0
 revision=1
-archs=noarch
 short_desc="A user-friendly package manager wrapper for XBPS"
-maintainer="Gh0sT4n <darskevoid@gmail.com>"
-distributor="Gh0sT4n <darskevoid@gmail.com>"
+maintainer="gh0st4n <darskevoid@gmail.com>"
+distributor="gh0st4n <darskevoid@gmail.com>"
 license="BSD-2-Clause"
 homepage="https://gitlab.com/t4n-pkg/tpkg/"
 distfiles="https://gitlab.com/t4n-pkg/tpkg/-/archive/v${version}/tpkg-${version}.tar.gz"
@@ -226,8 +225,8 @@ Konvensi:
   membaca baris `KEY=` yang diawali (boleh berindentasi) di awal baris.
 - `tpkg` adalah shell murni dengan `depends="xbps"` tanpa versi, jadi **cocok**
   untuk `archs=noarch` (satu build, di-fanout ke semua tag). Template saat ini
-  secara eksplisit mendeklarasikan `archs=noarch` untuk menghindari pemicuan
-  cross-compiler pada paket script.
+  **belum** mendeklarasikan `archs`, sehingga `-b tpkg` mengikuti semua 9 tag
+  dan memicu cross-compiler; tambahkan `archs=noarch` bila ingin build sekali.
 
 ## 6. Alur Developer
 
@@ -236,17 +235,27 @@ Modul-modul itu hanya mendefinisikan fungsi — men-source-nya tidak menimbulkan
 side effect, jadi CI dan Let-X bisa memakainya ulang dengan aman.
 
 ```sh
-vdev/tools.sh -s              # clone void-packages + bootstrap 9 arsitektur + restricted
+vdev/tools.sh -s              # setup 5 tahap: clone, qemu/prep-cross, bootstrap 9 arch
+vdev/tools.sh -pc             # siapkan qemu + cross-toolchain (idempoten)
+vdev/tools.sh -dr             # diagnosa qemu, cross-toolchain, masterdir, config repo
 vdev/tools.sh -sy             # git pull + salin template baru/berubah (+ jalankan FIX.sh)
 vdev/tools.sh -U              # bootstrap-update tiap masterdir yang ada
 vdev/tools.sh -b <pkg>        # build
 vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
-vdev/tools.sh -c              # xbps-src clean
-vdev/tools.sh -z [-y]         # xbps-src zap: hapus masterdir host (minta konfirmasi)
+vdev/tools.sh -c              # xbps-src clean: default + semua masterdir-*
+vdev/tools.sh -z [-y]         # xbps-src zap: default + semua masterdir-* (konfirmasi)
+vdev/tools.sh -rm [-y]        # hapus konfigurasi setup/prep-cross (interaktif)
 vdev/tools.sh -u [pkg...]     # upload + trigger CI, lalu tawarkan push/PR
-vdev/tools.sh -r              # rollback ke versi stabil sebelumnya (interaktif)
+vdev/tools.sh -r <pkg> [ver] [-y] # rollback ke versi stabil sebelumnya
 vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # hapus versi spesifik dari release
+vdev/tools.sh search <query>  # cari template (nama/deskripsi)
 ```
+
+`search` membaca `pkgname` dan `short_desc` dari setiap template (substring,
+case-insensitive) dan menampilkan versi, revision, homepage, maintainer,
+distributor, serta path template. `-rm` bersifat destruktif: ia dapat menghapus
+service runit `t4n-binfmt`, mount `binfmt_misc`, paket QEMU user-mode, dan clone
+`void-packages`; tanpa `-y` ia menanyakan komponen yang akan dihapus.
 
 ### Build
 
@@ -262,12 +271,21 @@ vdev/tools.sh -b zvc    -a 'x86_64*'     # x86_64 glibc + musl
 Arsitektur yang diminta diiriskan dengan `archs` template; irisannya ditampilkan
 sebelum build. Paket `noarch` dibuild sekali, pada target pertama yang dipilih.
 
-### Setup, update, force, clean, zap
+### Setup, prep-cross, doctor, update, force, clean, zap, remove
 
-- **`-s` / `--setup`**: clone `void-packages` (full), `binary-bootstrap` untuk **9 arsitektur** (masterdir
-  yang sudah ada dilewati), dan menulis `XBPS_ALLOW_RESTRICTED=yes` ke `void-packages/etc/conf`
-  (idempoten; aman bila berkas tidak berakhir newline). Exit code **1** bila ada arsitektur yang
-  gagal (yang lain tetap dikerjakan); jalankan `-s` lagi untuk mengulang.
+- **`-s` / `--setup`**: lima tahap: (1) bootstrap host, (2) aktifkan
+  `XBPS_ALLOW_RESTRICTED=yes` di `void-packages/etc/conf`, (3) prep-cross
+  (`_ensure_qemu`, `cross-vpkg-dummy`, dan cross-toolchain opsional;
+  `T4N_YES=1` melewati prompt), (4) bootstrap 8 arsitektur lain, (5) ringkasan.
+  Masterdir valid dilewati; masterdir partial dihapus lalu dibangun ulang.
+  Tanpa qemu, target ARM dilewati dan exit code **1**; kegagalan arch lain juga
+  exit 1 (arsitektur lain tetap dikerjakan).
+- **`-pc` / `--prep-cross`**: memastikan qemu-user aktif, membangun
+  `cross-vpkg-dummy`, memverifikasi cross-toolchain di repo host, lalu membangun
+  yang belum ada. Idempoten; butuh `--setup` lebih dulu.
+- **`-dr` / `--doctor`**: diagnosa read-only untuk `xbps-src`, qemu/binfmt,
+  cross-toolchain (repo dan `hostdir/binpkgs`), status 9 masterdir, config repo
+  di masterdir host, dan `cross-vpkg-dummy`. Butuh `--setup` lebih dulu.
 - **`-b` / `-f` tidak menjalankan setup penuh.** `ensure_env` hanya memanggil `cmd_setup` bila
   clone, masterdir host, atau restricted belum ada; masterdir arsitektur lain dibuat `xbps-src`
   saat `-A` dipakai (§14). Setup yang gagal hanya menjadi peringatan.
@@ -275,21 +293,30 @@ sebelum build. Paket `noarch` dibuild sekali, pada target pertama yang dipilih.
   yang gagal atau belum ada masterdir.
 - **`-f` / `--force`**: sama persis dengan `-b` tetapi memakai `xbps-src -f`. Keduanya satu implementasi
   (`_build_impl`), jadi validasi dan perilakunya tidak bisa menyimpang.
-- **`-c` / `--clean`**: `xbps-src clean`.
-- **`-z` / `--zap` `[-y]`**: `xbps-src zap` menghapus masterdir bawaan (host); bootstrap ulang lama, maka
-  diminta konfirmasi (stdin kosong = tidak). `-y` melewati pertanyaan. Masterdir arsitektur lain
-  tidak tersentuh.
+- **`-c` / `--clean`**: menjalankan `xbps-src clean` untuk masterdir default, lalu
+  `xbps-src -A <arch> clean` untuk setiap `masterdir-*` yang ada (host dilewati
+  karena sudah ditangani default). Exit 1 bila ada yang gagal.
+- **`-z` / `--zap` `[-y]`**: menjalankan `xbps-src zap` untuk masterdir default, lalu
+  `-A <arch> zap` untuk setiap `masterdir-*` lain yang ada. Semua masterdir terhapus;
+  bootstrap ulang lama, maka konfirmasi diminta (stdin kosong = tidak). `-y` melewati
+  pertanyaan.
+- **`-rm` / `--remove` `[-y]`**: menghapus komponen yang dibuat setup/prep-cross:
+  service runit `t4n-binfmt`, mount `binfmt_misc`, paket QEMU user-mode, dan/atau clone
+  `void-packages` (termasuk `masterdir-*` dan `hostdir`). Tanpa `-y` ia menanyakan
+  komponen; `-y` memilih semua. Jika paket `qemu` sistem terpasang, penghapusan QEMU
+  tetap meminta konfirmasi terpisah.
 
 ### Rollback & Yank
 
 ```sh
-vdev/tools.sh -r          # rollback interaktif (pilih versi, pilih arch)
+vdev/tools.sh -r <pkg> [versi_revisi] [-y] # rollback noninteraktif
+vdev/tools.sh -r          # rollback interaktif (pilih paket, versi, arch)
 vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # hapus versi spesifik dari release
 ```
 
-*   **`-r` / `--rollback`**: Memundurkan versi rilis ke versi stabil sebelumnya. Alur: Pilih versi (grid menu) -> Pilih Arch (grid menu) -> Tool akan build (jika belum ada) -> Upload -> Trigger CI dengan parameter `yank` untuk menghapus versi yang lebih tinggi secara otomatis.
+*   **`-r` / `--rollback`**: Memundurkan versi rilis ke versi stabil sebelumnya. Alur: tentukan paket/versi target (argumen atau menu) -> pilih arch (menu, atau semua arch yang didukung bila `-y`) -> build yang belum ada -> upload -> trigger CI dengan parameter `yank` untuk menghapus versi yang lebih tinggi secara otomatis. `[versi_revisi]` default `_1`; `-y` juga melewati konfirmasi. `T4N_ROLLBACK_ARCHS` dapat membatasi arch yang di-upload saat rollback.
 *   **`--yank`**: Menghapus versi tertentu dari release tanpa mengubah template. Berguna jika ada rilis rusak. Format: `tpkg:1.1.0_2` (semua arch) atau `tpkg:1.1.0_2@x86_64` (arch spesifik).
-*   **Pemilih Versi (`-u`)**: Saat melakukan upload (`-u`), jika ada lebih dari 1 versi biner `.xbps` di `hostdir/binpkgs`, tool akan memunculkan menu pemilihan (grid) untuk memilih versi mana yang akan di-upload.
+*   **Pemilih Versi (`-u`)**: Saat melakukan upload (`-u`), jika ada lebih dari 1 versi biner `.xbps` di `hostdir/binpkgs`, tool akan memunculkan menu pemilihan (grid) untuk memilih versi mana yang akan di-upload. `T4N_UPLOAD_VERSION=<versi_revisi>` melewati menu; `T4N_SKIP_CI_TRIGGER=1` hanya meng-upload tanpa men-trigger CI.
 
 ### FIX.sh (hook per-paket)
 
@@ -447,7 +474,7 @@ lihat §15).
 | 3 | `json` ×9 | tidak | ya | repodata + template → `packages.json` |
 | 4 | `commit` | tidak | tidak | commit `json/**` sekali, hanya kalau berubah |
 
-⚠��� **Jebakan shell container (§14):** container Void menjalankan blok `run` dengan
+⚠️ **Jebakan shell container (§14):** container Void menjalankan blok `run` dengan
 `sh`, yang tidak mengenal `pipefail`. Step job `json` yang diawali
 `set -euo pipefail` karena itu memakai `shell: bash` (sudah diterapkan di
 `process.yml`; pertahankan). Job `process` tidak kena karena `pipefail`-nya ada di
@@ -581,7 +608,7 @@ gh secret set SIGN_KEY --env signing -R T4n-Labs/repo-t4nos < key.pem
 - Umumkan fingerprint (README + website) supaya user bisa memverifikasi impor
   pertama.
 
-**Rotasi:** generate kunci baru → update secret ��� dispatch `process.yml` dengan
+**Rotasi:** generate kunci baru → update secret → dispatch `process.yml` dengan
 `tags=all` (semua paket di-sign ulang) → umumkan fingerprint baru → user menghapus
 `.plist` lama dan sync ulang.
 
@@ -635,7 +662,7 @@ luar itu dijawab 404 walaupun file-nya ada di release.
 | `bash tests/run.sh` gagal di lokal tapi hijau di CI (atau sebaliknya) | cek versi `bash` (≥ 4.4), `python3` (≥ 3.8), dan varian `awk` (mawk vs gawk); jalankan satu suite (`bash tests/run.sh -v vdev`) atau satu uji (`python3 tests/test_process_tag.py ProcessTag.<nama_uji> -v`) — §15 |
 | Job `test` merah di PR | buka log job `test`; tiap kegagalan menyebut berkas dan uji. Kalau `test_invariants` yang gagal, perubahan melanggar `CLAUDE.md` §2 — perbaiki perubahannya, jangan melemahkan tesnya. Suite `docs` merah dengan pesan `tests/` tidak ada → `CLAUDE.md` di repo versi lama |
 | `FIX: <pkg>/FIX.sh belum dipercaya` | normal untuk FIX.sh baru/berubah: tinjau `pkg-template/<pkg>/FIX.sh`, jawab `y` (disimpan per hash). Tanpa terminal pakai `T4N_TRUST_FIX=1` — hanya setelah ditinjau |
-| `tools -s` selesai dengan exit 1 | ada arsitektur yang gagal di-bootstrap; ulangi `tools -s` (yang sudah ada dilewati) |
+| `tools -s` selesai dengan exit 1 | ada arsitektur yang gagal di-bootstrap, atau target ARM di-skip karena qemu tidak tersedia; perbaiki penyebabnya (pasang qemu untuk target ARM) lalu ulangi `tools -s` (yang sudah ada dilewati) |
 | Job musl gagal | paket belum siap musl → tulis archs eksplisit, atau perbaiki build |
 | Build ARM di-skip | `nocross=` di template — wajar, atau adaptasi untuk cross |
 | Build cross berjam-jam | toolchain dibangun dari source; cek `xbps-query -Rs cross-…` dulu (§14) |
@@ -661,9 +688,9 @@ perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 | **Signing berjalan** — tag punya `.xbps` + `.sig2` + `<tag>-repodata` | screenshot Releases (`tpkg-1.1.0_1`, lalu `_2`) (24 Nov) |
 | `FINGERPRINT` di `setup.sh` = MD5 blob `keys/key.pem.pub` | dihitung ulang (25 Nov) |
 | `json/<tag>/packages.json` ×9 sudah ter-commit CI | `ls json/*` |
-| `.github/workflows/` = 4 file (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modul (ditambah rollback.sh); `tests/` = 11 berkas | `ls`, `test_invariants` |
+| `.github/workflows/` = 4 file (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modul (ditambah rollback.sh); `tests/` = 12 berkas | `ls`, `test_invariants` |
 | `process.yml` = 4 job; step `json` memakai `shell: bash`; `permissions` per job; action dipin SHA | `grep` + `yaml.safe_load` |
-| **`bash tests/run.sh`: 9 suite, 447 pemeriksaan, semuanya lulus** (syntax 44, runner 7, invarian 25, workflow 15, docs 14 [1 dilewati bila `CLAUDE.md` tidak ada di repo], paritas parser 11, gen-json 15, process-tag 26, vdev 290) | keluaran nyata 28 Nov (bash 5.2, python 3.12, mawk 1.3.4, git 2.43) |
+| **`bash tests/run.sh`: 9 suite, 465 pemeriksaan, semuanya lulus** (syntax 45, runner 8, invarian 26, workflow 15, docs 14 [1 dilewati bila `CLAUDE.md` tidak ada di repo], paritas parser 11, gen-json 15, process-tag 29, vdev 302) | keluaran lokal 6 Des 2026 (bash 5.2, python 3.12) |
 | Parser Bash/awk ≡ Python: kasus tepi `#`/kutip/escape/trim, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, koma/spasi), anti-glob terhadap cwd, resep "beracun" tidak dieksekusi | `tests/test_parser_parity.py` |
 | `process-tag.sh` (stub): re-upload nama sama → re-sign, versi baru gagal verifikasi tidak menghapus versi lama, tanpa churn pada run berikutnya, `.sig2` yatim, tag kosong, berkas tepercaya korup, upload sebelum delete (Invarian 4), `SIGN_KEY` tidak bocor dan berkas kunci dihapus, parameter `yank` berhasil skip & prune. | `tests/test_process_tag.py` |
 | `vdev/` + `setup.sh` (sandbox): guard nama, menu `08`/`09`, validasi sebelum setup, `cmd_setup` (9 masterdir, restricted, exit code), `ensure_env`, `-U`/`-c`/`-z`/`-f`, FIX.sh (trust, env bersih, kegagalan), `cmd_sync` (pemulihan upstream + cadangan), routing `cmd_upload` termasuk `*_package()` dan pemilih versi, `cmd_rollback` dan `cmd_yank`, `git_offer`, `setup.sh` | `tests/test_vdev.sh` |
@@ -685,14 +712,14 @@ perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 | `CONTRIBUTING*`, LICENSE | belum ada / belum diputuskan |
 | Tag `armv6l-musl`, `armv7l-musl` | belum ada paket biner → `xbps-install -S` 404 untuk arsitektur itu |
 | `./tools` dan `./vdev/tools` (tanpa `.sh`) | `tools.sh` bisa me-resolve symlink, tetapi symlink-nya tidak ada di repo |
-| Aturan wajib `archs=noarch` | **diputuskan** — `tpkg` sekarang menggunakan `archs=noarch` |
+| Aturan wajib `archs=noarch` | **belum diterapkan** — template `tpkg` saat ini tidak menulis `archs`; tambahkan `archs=noarch` untuk paket script murni |
 | PyYAML di mesin dev | tidak terpasang → pakai probe struktural di §14 (suite memakai PyYAML hanya bila ada) |
-| `test.yml` di GitHub Actions sungguhan | **terverifikasi** — 9/9 hijau (447 pemeriksaan) |
+| `test.yml` di GitHub Actions sungguhan | **belum diverifikasi ulang**; yang terverifikasi hanya suite lokal 9/9 hijau (465 pemeriksaan) |
 | `shellcheck` | opsional (`T4N_SHELLCHECK=1 bash tests/run.sh syntax`), belum dijalankan (tidak terpasang di sandbox) |
 | Di luar cakupan suite | `DNS-check.sh` (butuh jaringan), `vdev/worker/index.js` (hanya allowlist dan daftar tag, statis), perilaku nyata `xbps-src` / `gh` / `xbps-rindex` |
 | Platform suite | hanya Linux (GNU `stat -c`, `find -printf`); macOS/BSD tidak didukung |
-| `-s` (9 masterdir), `-U`, `-z`, dan `radare2/FIX.sh` terhadap `xbps-src` nyata | **terverifikasi** — 9 arch berhasil dibuild |
-| Cakupan `zap` / penamaan masterdir host | `zap` hanya menghapus masterdir bawaan; penamaan masterdir host di `xbps-src` nyata belum diverifikasi |
+| `-s` (9 masterdir), `-U`, `-z`, dan `radare2/FIX.sh` terhadap `xbps-src` nyata | klaim 24 Nov; tidak dijalankan ulang dalam audit ini |
+| Cakupan `zap` / penamaan masterdir host | `zap` menghapus masterdir default lalu setiap `masterdir-*` yang ada; penamaan masterdir host di `xbps-src` nyata belum diverifikasi |
 | `flags_for` dari host `i686` untuk target musl menghasilkan `-A i686-musl` (arsitektur yang tidak disediakan Void) | tidak diuji dan tidak diubah; host i686 tidak lazim |
 
 Urutan tersisa: set `VOID_IMAGE_TAG` → verifikasi `--clobber`/`updated_at` di CI nyata →
@@ -788,18 +815,17 @@ Untuk paket shell/script murni, kerja ini nol manfaat — lihat butir berikut.
 ### Paket script tanpa `archs=noarch` memicu build cross yang sia-sia
 
 `tpkg` berisi shell plus modul `.sh` dengan `depends="xbps"` tanpa versi. Template
-saat ini (`revision=1`) mendeklarasikan `archs=noarch`, jadi ia diperlakukan sebagai
-mendukung semua tag dan `-b` hanya membangun sekali, lalu di-fanout. Tanpa ini,
-`-b` akan membangun 9 kali termasuk 5 target cross — memicu build GCC di atas hanya
-untuk menyalin enam file `.sh`.
+saat ini (`revision=1`) **tidak** mendeklarasikan `archs`, jadi `-b` menganggapnya
+mendukung semua 9 tag dan membangun 9 kali termasuk 5 target cross — memicu build
+GCC di atas hanya untuk menyalin enam file `.sh`. Tambahkan `archs=noarch` pada
+template paket script murni agar hanya dibangun sekali lalu di-fanout.
 
 Satu build `noarch` menghasilkan satu `.noarch.xbps` yang di-fanout oleh `cmd_upload`
 ke semua tag yang didukung. **Ini menghemat waktu build, bukan storage**: file yang
 sama disimpan sekali per tag (9×).
 
 ⚠️ **Jangan terapkan aturan pukul rata ini.** Paket Python dengan
-`build_style=python3-pep517` (contoh historis: `letx`, tidak lagi di
-`pkg-template/`) membawa `run_depends: python3>=3.14.0_1<3.15.0_1` di `index.plist`-nya
+`build_style=python3-pep517` (contoh: `letx`, masih di `pkg-template/`) dapat membawa `run_depends: python3>=3.14.0_1<3.15.0_1` di `index.plist`-nya
 — batas yang di-generate otomatis dari python3 yang ada di masterdir saat build.
 Menjadikannya `noarch` berarti satu file membawa satu batas turunan host, yang bisa
 tidak terpuaskan di arsitektur yang revisi python3-nya berbeda. Cek dulu (ganti
@@ -825,8 +851,10 @@ dengan batas versi yang di-generate otomatis.
 => xbps-src: installing base-chroot...
 ```
 
-Ini **bukan kegagalan**. `cmd_setup` hanya menjamin masterdir host; begitu `-A`
-menunjuk masterdir lain yang belum ada, `xbps-src` membuatnya di tengah build.
+Ini **bukan kegagalan**. `ensure_env` hanya menjamin clone, masterdir host, dan
+flag restricted; masterdir arsitektur lain bisa belum ada (mis. `-s` melewati
+target ARM karena qemu tidak tersedia, atau setup tidak dijalankan penuh). Begitu
+`-A` menunjuk masterdir yang belum ada, `xbps-src` membuatnya di tengah build.
 Buktinya adalah baris-baris sesudahnya yang tetap berjalan.
 
 Biayanya terbatas: dari host `x86_64` glibc, 9 target hanya butuh **3 masterdir** —

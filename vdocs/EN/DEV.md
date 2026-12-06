@@ -36,7 +36,7 @@ repo-t4nos/
 │   └── test.yml                # TEST workflow (contents: read, no secrets) → tests/run.sh
 ├── json/<tag>/packages.json    # ×9, committed back by CI
 ├── keys/key.pem.pub            # the only public key file
-├── pkg-template/<pkg>/template # flat, no category folders (currently: radare2, tpkg, zvc; optional per-package FIX.sh)
+├── pkg-template/<pkg>/template # one folder per package
 ├── vdev/
 │   ├── tools.sh                # thin dispatcher
 │   ├── DNS-check.sh            # read-only domain/Worker test (§13)
@@ -139,7 +139,7 @@ attempt a musl build and fail.
 ⚠️ **`noarch` is not a blanket rule.** It is safe only when the package has no
 compiled ELF **and** no dependency with an auto-generated version bound. Classic
 example: a Python package with `build_style=python3-pep517` (e.g. `letx`, whose
-template has been tidied out of `pkg-template/` in this snapshot) carries
+template is still in `pkg-template/` in this snapshot) can carry
 `run_depends: python3>=3.14.0_1<3.15.0_1`, generated from the build host; making it
 `noarch` bakes one host-derived bound that may be unsatisfiable on other
 architectures. See §14.
@@ -166,17 +166,16 @@ bash -c '. vdev/src/common.sh; . vdev/src/template.sh; expand_archs "x86_64* ~x8
 
 ## 5. Creating a Package
 
-`pkg-template/tpkg/template` (exactly the file currently in the repository):
+`pkg-template/tpkg/template`:
 
 ```sh
 # Template file for 'tpkg'
 pkgname=tpkg
 version=1.1.0
 revision=1
-archs=noarch
 short_desc="A user-friendly package manager wrapper for XBPS"
-maintainer="Gh0sT4n <darskevoid@gmail.com>"
-distributor="Gh0sT4n <darskevoid@gmail.com>"
+maintainer="gh0st4n <darskevoid@gmail.com>"
+distributor="gh0st4n <darskevoid@gmail.com>"
 license="BSD-2-Clause"
 homepage="https://gitlab.com/t4n-pkg/tpkg/"
 distfiles="https://gitlab.com/t4n-pkg/tpkg/-/archive/v${version}/tpkg-${version}.tar.gz"
@@ -221,8 +220,9 @@ Conventions:
 - The trailing `# depends="sudo"` line is only a comment; the parser reads `KEY=`
   lines only (optionally indented) at the start of a line.
 - `tpkg` is pure shell with unversioned `depends="xbps"`, so it is a **good fit** for
-  `archs=noarch` (one build, fanned out to every tag). The template now explicitly
-  declares `archs=noarch` to avoid triggering cross-compilers for a script package.
+  `archs=noarch` (one build, fanned out to every tag). The template currently does
+  **not** declare `archs`, so `-b tpkg` follows all 9 tags and triggers cross-compilers;
+  add `archs=noarch` if you want a single build.
 
 ## 6. Developer Workflow
 
@@ -231,17 +231,27 @@ modules define functions only — sourcing them has no side effects, so CI and
 Let-X can reuse them safely.
 
 ```sh
-vdev/tools.sh -s              # clone void-packages + bootstrap 9 architectures + restricted
+vdev/tools.sh -s              # 5-stage setup: clone, qemu/prep-cross, bootstrap 9 arch
+vdev/tools.sh -pc             # prepare qemu + cross-toolchain (idempotent)
+vdev/tools.sh -dr             # diagnose qemu, cross-toolchain, masterdirs, repo config
 vdev/tools.sh -sy             # git pull + copy new/changed templates (+ run FIX.sh)
 vdev/tools.sh -U              # bootstrap-update every existing masterdir
 vdev/tools.sh -b <pkg>        # build
 vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
-vdev/tools.sh -c              # xbps-src clean
-vdev/tools.sh -z [-y]         # xbps-src zap: delete the host masterdir (asks to confirm)
+vdev/tools.sh -c              # xbps-src clean: default + every masterdir-*
+vdev/tools.sh -z [-y]         # xbps-src zap: default + every masterdir-* (asks to confirm)
+vdev/tools.sh -rm [-y]        # remove setup/prep-cross configuration (interactive)
 vdev/tools.sh -u [pkg...]     # upload + trigger CI, then offer push/PR
-vdev/tools.sh -r              # rollback to a previous stable version
+vdev/tools.sh -r <pkg> [ver] [-y] # roll back to a previous stable version
 vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # remove specific version from release
+vdev/tools.sh search <query>  # search templates by name/description
 ```
+
+`search` reads `pkgname` and `short_desc` from every template (substring,
+case-insensitive) and prints version, revision, homepage, maintainer,
+distributor, and the template path. `-rm` is destructive: it can remove the
+`t4n-binfmt` runit service, the `binfmt_misc` mount, QEMU user-mode packages,
+and the `void-packages` clone; without `-y` it asks which components to remove.
 
 ### Build
 
@@ -258,12 +268,22 @@ Requested architectures are intersected with the template's `archs`; the
 intersection is printed before building. `noarch` packages build once, on the
 first selected target.
 
-### Setup, update, force, clean, zap
+### Setup, prep-cross, doctor, update, force, clean, zap, remove
 
-- **`-s` / `--setup`**: clones `void-packages` (full), runs `binary-bootstrap` for **9 architectures**
-  (existing masterdirs are skipped) and writes `XBPS_ALLOW_RESTRICTED=yes` to
-  `void-packages/etc/conf` (idempotent; safe when the file lacks a trailing newline). Exit
-  code **1** if any architecture failed (the others are still processed); run `-s` again to retry.
+- **`-s` / `--setup`**: five stages: (1) bootstrap the host, (2) enable
+  `XBPS_ALLOW_RESTRICTED=yes` in `void-packages/etc/conf`, (3) prep-cross
+  (`_ensure_qemu`, `cross-vpkg-dummy`, and an optional cross-toolchain;
+  `T4N_YES=1` skips the prompt), (4) bootstrap the other 8 architectures,
+  (5) summary. Valid masterdirs are skipped; partial ones are deleted and
+  rebuilt. Without qemu, ARM targets are skipped and the exit code is **1**;
+  other architecture failures also exit 1 (the remaining ones are still built).
+- **`-pc` / `--prep-cross`**: ensures qemu-user is active, builds
+  `cross-vpkg-dummy`, verifies cross-toolchains in the host repo, then builds
+  the missing ones. Idempotent; requires `--setup` first.
+- **`-dr` / `--doctor`**: read-only diagnosis of `xbps-src`, qemu/binfmt,
+  cross-toolchains (host repo and `hostdir/binpkgs`), the status of all 9
+  masterdirs, repo config in the host masterdir, and `cross-vpkg-dummy`.
+  Requires `--setup` first.
 - **`-b` / `-f` do not run the full setup.** `ensure_env` only calls `cmd_setup` when the clone,
   the host masterdir or the restricted flag is missing; masterdirs of other architectures are
   created by `xbps-src` when `-A` is used (§14). A failing setup is only a warning.
@@ -271,21 +291,29 @@ first selected target.
   failed or no masterdir exists.
 - **`-f` / `--force`**: exactly like `-b` but with `xbps-src -f`. Both share one implementation
   (`_build_impl`), so validation and behaviour cannot drift apart.
-- **`-c` / `--clean`**: `xbps-src clean`.
-- **`-z` / `--zap` `[-y]`**: `xbps-src zap` deletes the default (host) masterdir; re-bootstrapping is slow, so
-  it asks first (empty stdin = no). `-y` skips the question. Masterdirs of other architectures
-  are untouched.
+- **`-c` / `--clean`**: runs `xbps-src clean` for the default masterdir, then
+  `xbps-src -A <arch> clean` for every existing `masterdir-*` (the host is skipped
+  because the default call already covered it). Exits 1 if any clean fails.
+- **`-z` / `--zap` `[-y]`**: runs `xbps-src zap` for the default masterdir, then
+  `-A <arch> zap` for every other existing `masterdir-*`. All masterdirs are deleted;
+  re-bootstrapping is slow, so it asks first (empty stdin = no). `-y` skips the question.
+- **`-rm` / `--remove` `[-y]`**: removes components created by setup/prep-cross:
+  the `t4n-binfmt` runit service, the `binfmt_misc` mount, QEMU user-mode packages,
+  and/or the `void-packages` clone (including `masterdir-*` and `hostdir`). Without
+  `-y` it asks which components to remove; `-y` selects all. If a system `qemu`
+  package is installed, QEMU removal still asks for separate confirmation.
 
 ### Rollback & Yank
 
 ```sh
-vdev/tools.sh -r          # rollback interaktif (pilih paket, versi, arch)
-vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # hapus versi spesifik dari release
+vdev/tools.sh -r <pkg> [version_revision] [-y] # non-interactive rollback
+vdev/tools.sh -r          # interactive rollback (choose package, version, arch)
+vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # remove a specific version from the release
 ```
 
-*   **`-r` / `--rollback`**: Rolls back the release to a previous stable version. Flow: Select version (grid menu) -> Select Arch (grid menu) -> Tool will build (if missing) -> Upload -> Trigger CI with `yank` parameter to automatically delete the higher version.
+*   **`-r` / `--rollback`**: Rolls the release back to a previous stable version. Flow: choose the package/target version (arguments or menus) -> choose arches (menu, or every supported arch with `-y`) -> build anything missing -> upload -> trigger CI with `yank` to automatically remove higher versions. `[version_revision]` defaults to `_1`; `-y` also skips confirmation. `T4N_ROLLBACK_ARCHS` can restrict which arches are uploaded during a rollback.
 *   **`--yank`**: Removes a specific version from the release without changing the template. Useful if a release is broken. Format: `tpkg:1.1.0_2` (all arches) or `tpkg:1.1.0_2@x86_64` (specific arch).
-*   **Version Picker (`-u`)**: When uploading (`-u`), if there are multiple `.xbps` versions in `hostdir/binpkgs`, the tool presents a grid menu to select exactly which version to upload.
+*   **Version Picker (`-u`)**: When uploading (`-u`), if there are multiple `.xbps` versions in `hostdir/binpkgs`, the tool presents a grid menu to select exactly which version to upload. `T4N_UPLOAD_VERSION=<version_revision>` skips the menu; `T4N_SKIP_CI_TRIGGER=1` uploads without triggering CI.
 
 ### FIX.sh (per-package hook)
 
@@ -627,7 +655,7 @@ the same allowlist: anything else gets 404 even if the file exists on the releas
 | `bash tests/run.sh` fails locally but is green in CI (or vice versa) | check the `bash` (≥ 4.4), `python3` (≥ 3.8) and `awk` flavour (mawk vs gawk); run one suite (`bash tests/run.sh -v vdev`) or one test (`python3 tests/test_process_tag.py ProcessTag.<test_name> -v`) — §15 |
 | `test` job red on a PR | open the `test` job log; every failure names a file and a test. If `test_invariants` fails, the change violates `CLAUDE.md` §2 — fix the change, do not weaken the test. A red `docs` suite saying `tests/` is missing → the repo's `CLAUDE.md` is an old version |
 | `FIX: <pkg>/FIX.sh not trusted` | normal for a new/changed FIX.sh: review `pkg-template/<pkg>/FIX.sh`, answer `y` (stored per hash). Without a terminal use `T4N_TRUST_FIX=1` — only after reviewing |
-| `tools -s` finishes with exit 1 | some architecture failed to bootstrap; run `tools -s` again (existing ones are skipped) |
+| `tools -s` finishes with exit 1 | some architecture failed to bootstrap, or ARM targets were skipped because qemu is unavailable; fix the cause (install qemu for ARM targets) and rerun `tools -s` (existing ones are skipped) |
 | musl job fails | package not musl-ready → list archs explicitly, or fix the build |
 | ARM build skipped | `nocross=` in the template — expected, or adapt for cross |
 | Cross build takes hours | toolchain built from source; check `xbps-query -Rs cross-…` first (§14) |
@@ -653,9 +681,9 @@ CI log evidence; everything else is marked explicitly.
 | **Signing works** — tags hold `.xbps` + `.sig2` + `<tag>-repodata` | Releases screenshot (`tpkg-1.1.0_1`, then `_2`) (24 Nov) |
 | `FINGERPRINT` in `setup.sh` = MD5 of the `keys/key.pem.pub` blob | recomputed (25 Nov) |
 | `json/<tag>/packages.json` ×9 already committed by CI | `ls json/*` |
-| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modules (added rollback.sh); `tests/` = 11 files | `ls`, `test_invariants` |
+| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modules (added rollback.sh); `tests/` = 12 files | `ls`, `test_invariants` |
 | `process.yml` = 4 jobs; `json` step uses `shell: bash`; per-job `permissions`; actions pinned to SHAs | `grep` + `yaml.safe_load` |
-| **`bash tests/run.sh`: 9 suites, 447 checks, all passing** (syntax 44, runner 7, invariants 25, workflows 15, docs 14 [1 skipped when `CLAUDE.md` is not in the repo], parser parity 11, gen-json 15, process-tag 26, vdev 290) | real output 28 Nov (bash 5.2, python 3.12, mawk 1.3.4, git 2.43) |
+| **`bash tests/run.sh`: 9 suites, 465 checks, all passing** (syntax 45, runner 8, invariants 26, workflows 15, docs 14 [1 skipped when `CLAUDE.md` is not in the repo], parser parity 11, gen-json 15, process-tag 29, vdev 302) | local output 6 Dec 2026 (bash 5.2, python 3.12) |
 | Bash/awk ≡ Python parser: edge cases for `#`/quotes/escapes/trimming, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, comma/space), anti-glob against cwd, "poisoned" recipes never executed | `tests/test_parser_parity.py` |
 | `process-tag.sh` (stubs): same-name re-upload → re-sign, a newer version failing verification does not delete the older one, no churn on the next run, orphan `.sig2`, empty tag, corrupt trusted file, upload before delete (Invariant 4), `SIGN_KEY` never leaks and the key file is removed, `yank` parameter correctly skips and prunes. | `tests/test_process_tag.py` |
 | `vdev/` + `setup.sh` (sandboxed): name guards, menu `08`/`09`, validation before setup, `cmd_setup` (9 masterdirs, restricted, exit codes), `ensure_env`, `-U`/`-c`/`-z`/`-f`, FIX.sh (trust, clean env, failures), `cmd_sync` (upstream restore + backup), `cmd_upload` routing incl. `*_package()` and version picker, `cmd_rollback` and `cmd_yank`, `git_offer`, `setup.sh` | `tests/test_vdev.sh` |
@@ -677,14 +705,14 @@ CI log evidence; everything else is marked explicitly.
 | `CONTRIBUTING*`, LICENSE | absent / undecided |
 | Tags `armv6l-musl`, `armv7l-musl` | no binary package yet → `xbps-install -S` 404 for those architectures |
 | `./tools` and `./vdev/tools` (no `.sh`) | `tools.sh` can resolve symlinks, but no such symlinks exist in the repo |
-| Mandatory `archs=noarch` rule | **decided** — `tpkg` uses `archs=noarch` now |
+| Mandatory `archs=noarch` rule | **not applied** — the current `tpkg` template does not set `archs`; add `archs=noarch` for pure script packages |
 | PyYAML on the dev machine | not installed → use the structural probes in §14 (the suite uses PyYAML only when present) |
-| `test.yml` on real GitHub Actions | **verified** — 9/9 green (447 checks) |
+| `test.yml` on real GitHub Actions | **not re-verified**; only the local suite is verified green (9/9, 465 checks) |
 | `shellcheck` | optional (`T4N_SHELLCHECK=1 bash tests/run.sh syntax`), not run (not installed in the sandbox) |
 | Outside the suite's scope | `DNS-check.sh` (needs network), `vdev/worker/index.js` (only the allowlist and tag list, statically), real `xbps-src` / `gh` / `xbps-rindex` behaviour |
 | Suite platform | Linux only (GNU `stat -c`, `find -printf`); macOS/BSD not supported |
-| `-s` (9 masterdirs), `-U`, `-z`, and `radare2/FIX.sh` against a real `xbps-src` | **verified** — 9 archs built |
-| Scope of `zap` / host masterdir naming | `zap` only deletes the default masterdir; the host masterdir naming in a real `xbps-src` is not verified |
+| `-s` (9 masterdirs), `-U`, `-z`, and `radare2/FIX.sh` against a real `xbps-src` | claimed 24 Nov; not rerun in this audit |
+| Scope of `zap` / host masterdir naming | `zap` deletes the default masterdir and then every existing `masterdir-*`; the host masterdir naming in a real `xbps-src` is not verified |
 | `flags_for` from an `i686` host for musl targets yields `-A i686-musl` (an architecture Void does not provide) | not tested and not changed; an i686 host is unusual |
 
 Remaining order: set `VOID_IMAGE_TAG` → verify `--clobber`/`updated_at` in real CI →
@@ -780,18 +808,18 @@ For pure shell/script packages this work is entirely wasted — see the next ite
 ### Script packages without `archs=noarch` trigger pointless cross builds
 
 `tpkg` contains shell plus `.sh` modules with an unversioned `depends="xbps"`.
-The current template (`revision=1`) declares `archs=noarch`, so it is treated as
-supporting all tags and `-b` builds once, then fans out. Without this, `-b` would
-build 9 times including 5 cross targets — triggering the GCC build above just to copy six `.sh` files.
+The current template (`revision=1`) does **not** declare `archs`, so `-b` treats it
+as supporting all 9 tags and builds 9 times including 5 cross targets — triggering
+the GCC build above just to copy six `.sh` files. Add `archs=noarch` to pure script
+templates so they build once and fan out.
 
 One `noarch` build produces a single `.noarch.xbps` that `cmd_upload` fans out to
 every supported tag. **It saves build time, not storage**: the same file is stored
 once per tag (9×).
 
 ⚠️ **Do not apply this blanket rule.** A Python package with
-`build_style=python3-pep517` (historical example: `letx`, no longer in
-`pkg-template/`) carries in its `index.plist` `run_depends: python3>=3.14.0_1<3.15.0_1`
-�� a bound generated automatically from the python3 present in the masterdir at build
+`build_style=python3-pep517` (example: `letx`, still in `pkg-template/`) can carry in its `index.plist` `run_depends: python3>=3.14.0_1<3.15.0_1`
+— a bound generated automatically from the python3 present in the masterdir at build
 time. Making it `noarch` means one file carries one host-derived bound, which may be
 unsatisfiable on architectures whose python3 revision differs. Check first (replace
 `<pkg>-<version>_<revision>`):
@@ -816,9 +844,11 @@ auto-generated version bound.
 => xbps-src: installing base-chroot...
 ```
 
-This is **not a failure**. `cmd_setup` only guarantees the host masterdir; once
-`-A` points at another masterdir that does not exist, `xbps-src` creates it
-mid-build. The proof is the following lines continuing.
+This is **not a failure**. `ensure_env` only guarantees the clone, the host
+masterdir, and the restricted flag; other architecture masterdirs may still be
+missing (for example, `-s` skipped ARM targets because qemu was unavailable, or a
+full setup was not run). Once `-A` points at a masterdir that does not exist,
+`xbps-src` creates it mid-build. The proof is the following lines continuing.
 
 The cost is bounded: from an `x86_64` glibc host, 9 targets need only
 **3 masterdirs** — `masterdir-x86_64` (native), `masterdir-x86_64-musl` (shared by

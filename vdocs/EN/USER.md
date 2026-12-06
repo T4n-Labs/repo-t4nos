@@ -83,7 +83,7 @@ overwrites the configuration file if it already exists.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `T4N_BASE` | `https://repo.t4nlabs.web.id` | Base URL; written as `repository=<T4N_BASE>/<arch>`. Fallback: the GitHub release address (see Troubleshooting) |
+| `T4N_BASE` | `https://repo.t4nlabs.web.id` | Base URL; written as `repository=<T4N_BASE>/<arch>`. There is no automatic fallback; the GitHub release address is a manual override (see Troubleshooting) |
 | `CONF_FILE` | `/etc/xbps.d/10-t4nos.conf` | Where the configuration file is written |
 | `T4N_ASSUME_YES` | `0` | `1` runs `xbps-install -S -y` and **skips the fingerprint prompt** |
 
@@ -190,8 +190,8 @@ sudo xbps-install -S
 **404 while syncing.**
 There are two possible causes.
 
-1. The main repository address (`repo.t4nlabs.web.id`) is currently unavailable. Use the
-   backup address on GitHub instead:
+1. The main repository address (`repo.t4nlabs.web.id`) is currently unavailable. Manually
+   switch to the GitHub release address (this is not an automatic fallback):
 
 ```sh
 echo "repository=https://github.com/T4n-Labs/repo-t4nos/releases/download/$(xbps-uhelper arch)" \

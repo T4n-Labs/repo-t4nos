@@ -82,7 +82,7 @@ konfigurasi jika sudah ada.
 
 | Variabel | Default | Fungsi |
 |---|---|---|
-| `T4N_BASE` | `https://repo.t4nlabs.web.id` | URL dasar; ditulis sebagai `repository=<T4N_BASE>/<arch>`. Cadangan: alamat rilis GitHub (lihat Pemecahan Masalah) |
+| `T4N_BASE` | `https://repo.t4nlabs.web.id` | URL dasar; ditulis sebagai `repository=<T4N_BASE>/<arch>`. Tidak ada fallback otomatis; alamat rilis GitHub adalah override manual (lihat Pemecahan Masalah) |
 | `CONF_FILE` | `/etc/xbps.d/10-t4nos.conf` | Lokasi berkas konfigurasi yang ditulis |
 | `T4N_ASSUME_YES` | `0` | `1` menjalankan `xbps-install -S -y` dan **melewati konfirmasi fingerprint** |
 
@@ -190,7 +190,7 @@ sudo xbps-install -S
 Ada dua kemungkinan penyebab.
 
 1. Alamat utama repositori (`repo.t4nlabs.web.id`) sedang tidak bisa dipakai. Pakai
-   alamat cadangan di GitHub:
+   alamat alternatif di GitHub secara manual (bukan fallback otomatis):
 
 ```sh
 echo "repository=https://github.com/T4n-Labs/repo-t4nos/releases/download/$(xbps-uhelper arch)" \
