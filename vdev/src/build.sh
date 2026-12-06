@@ -169,12 +169,18 @@ _build_one_arch(){
     clean_arch_builddir "$x" "$pkg"
 
     tmp_log=$(mktemp)
-    if (cd "$VP" && "${cmd[@]}") 2>&1 | tee "$tmp_log"; then
+    # Penting: status pipeline = status `tee`, bukan xbps-src. Simpan PIPESTATUS[0]
+    # agar kegagalan build tidak pernah dilaporkan sebagai sukses.
+    (cd "$VP" && "${cmd[@]}") 2>&1 | tee "$tmp_log"
+    local brc=${PIPESTATUS[0]}
+    if [ "$brc" -eq 0 ]; then
         ok=1
     elif grep -q "ninja: error: loading 'build.ninja'" "$tmp_log" 2>/dev/null; then
         warn "build.ninja tidak ada untuk $pkg/$x — kemungkinan builddir kotor. Clean & retry..."
         clean_arch_builddir "$x" "$pkg"
-        if (cd "$VP" && "${cmd[@]}") 2>&1 | tee -a "$tmp_log"; then ok=1; fi
+        (cd "$VP" && "${cmd[@]}") 2>&1 | tee -a "$tmp_log"
+        brc=${PIPESTATUS[0]}
+        [ "$brc" -eq 0 ] && ok=1
     fi
     rm -f "$tmp_log"
     return $(( 1 - ok ))
