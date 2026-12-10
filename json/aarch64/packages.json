@@ -60,6 +60,22 @@
     "license": "BSD-3-Clause"
   },
   {
+    "name": "powershell",
+    "version": "7.6.7",
+    "revision": "1",
+    "arch": "aarch64",
+    "archs": [
+      "aarch64"
+    ],
+    "size": 63904345,
+    "category": "xbps",
+    "desc": "PowerShell for every system!",
+    "homepage": "https://learn.microsoft.com/en-us/powershell/",
+    "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "MIT"
+  },
+  {
     "name": "radare2",
     "version": "6.2.6",
     "revision": "1",
