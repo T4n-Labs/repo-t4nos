@@ -29,6 +29,9 @@
     "revision": "1",
     "arch": "armv7l",
     "archs": [
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
       "armv7l"
     ],
     "size": 65929435,
@@ -36,7 +39,7 @@
     "desc": "PowerShell for every system!",
     "homepage": "https://learn.microsoft.com/en-us/powershell/",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
-    "distributor": "",
+    "distributor": "Gh0sT4n <darskevoid@gmail.com>",
     "license": "MIT"
   },
   {
