@@ -10,8 +10,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 733511083,
+    "category": "xbps",
     "desc": "Integrated platform for performing security testing of web applications",
     "homepage": "https://portswigger.net/burp",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
