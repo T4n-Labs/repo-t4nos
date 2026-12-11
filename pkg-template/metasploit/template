@@ -2,7 +2,7 @@
 pkgname=metasploit
 version=6.5.14
 revision=1
-archs="x86_64 aarch64"
+archs="x86_64"
 wrksrc="metasploit-framework-${version}"
 hostmakedepends="ruby ruby-devel pkg-config"
 makedepends="ruby-devel postgresql-libs-devel libpcap-devel sqlite-devel libxml2-devel
