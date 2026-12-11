@@ -1,6 +1,6 @@
 # Template file for 'letx'
 pkgname=letx
-version=1.0.0
+version=1.1.0
 revision=1
 build_style=python3-pep517
 hostmakedepends="python3-setuptools python3-wheel"
@@ -11,7 +11,7 @@ distributor="gh0st4n <darskevoid@gmail.com>"
 license="GPL-3.0"
 homepage="https://github.com/gh0st4n/Let-X"
 distfiles="https://github.com/gh0st4n/Let-X/archive/refs/tags/v${version}.tar.gz"
-checksum=de2f4a5709e83a24834e4374884fae83463b6cfd5a5094b11699e2335c701070
+checksum=c622848befea86971753972bc35c39779cd5491ae06e02d1a7821c43b39b4ed1
 
 post_install() {
 	vlicense LICENSE

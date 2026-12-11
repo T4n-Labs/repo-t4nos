@@ -76,7 +76,7 @@ All commands are executed via `./tools.sh` (or `./vdev/tools.sh` from the reposi
 ## 🔒 Security & FIX.sh
 
 1. **FIX.sh (Per-Package Hook)**: If a template includes a `FIX.sh`, it will be executed **on your host machine** (not inside the `xbps-src` chroot). Therefore, `vdev` requires SHA256-based trust confirmation before executing it. Always review the `FIX.sh` code before answering `y`.
-2. **Private Keys**: `vdev/` **never** touches the private key. Signing (`SIGN_KEY`) only happens in GitHub Actions (`.github/workflows/process.yml`).
+2. **Private Keys**: `vdev/` **never** touches the private key. Signing (`SIGN_SECRET`) only happens in GitHub Actions (`.github/workflows/process.yml`).
 3. **Safe UI**: All interactive menus are equipped with a `SIGINT` trap (Ctrl+C) to prevent `read: Input/output error` from leaking to the terminal.
 
 ---

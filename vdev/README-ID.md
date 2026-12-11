@@ -76,7 +76,7 @@ Semua perintah dijalankan melalui `./tools.sh` (atau `./vdev/tools.sh` dari root
 ## 🔒 Keamanan & FIX.sh
 
 1. **FIX.sh (Hook Per-Paket)**: Jika sebuah template memiliki `FIX.sh`, skrip tersebut akan dijalankan **di host Anda** (bukan di dalam *chroot*). Karena itu, `vdev` akan meminta konfirmasi kepercayaan berbasis SHA256 sebelum mengeksekusinya. Tinjau kode `FIX.sh` sebelum menjawab `y`.
-2. **Kunci Privat**: `vdev/` **tidak pernah** menyentuh *private key*. Penandatanganan (`SIGN_KEY`) hanya terjadi di GitHub Actions (`.github/workflows/process.yml`).
+2. **Kunci Privat**: `vdev/` **tidak pernah** menyentuh *private key*. Penandatanganan (`SIGN_SECRET`) hanya terjadi di GitHub Actions (`.github/workflows/process.yml`).
 3. **Safe UI**: Semua menu interaktif dilengkapi *trap* `SIGINT` (Ctrl+C) agar tidak memicu `read: Input/output error`.
 
 ---
