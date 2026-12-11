@@ -64,8 +64,7 @@
     "revision": "1",
     "arch": "x86_64",
     "archs": [
-      "x86_64",
-      "aarch64"
+      "x86_64"
     ],
     "size": null,
     "category": "template",

@@ -43,23 +43,6 @@
     "license": "GPL-3.0"
   },
   {
-    "name": "metasploit",
-    "version": "6.5.14",
-    "revision": "1",
-    "arch": "aarch64",
-    "archs": [
-      "x86_64",
-      "aarch64"
-    ],
-    "size": null,
-    "category": "template",
-    "desc": "Penetration testing framework for developing and using exploit code",
-    "homepage": "https://www.metasploit.com",
-    "maintainer": "gh0st4n <darskevoid@gmail.com>",
-    "distributor": "gh0st4n <darskevoid@gmail.com>",
-    "license": "BSD-3-Clause"
-  },
-  {
     "name": "powershell",
     "version": "7.6.7",
     "revision": "1",
