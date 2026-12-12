@@ -149,10 +149,23 @@ for pr in props:
 for name, t in templates.items():
     if name in seen or TAG not in t["archs"]:
         continue
+        
+    # Cek apakah file .xbps sebenarnya ada di assets.json meskipun gagal masuk repodata
+    pv = f"{name}-{t['version']}_{t['revision']}"
+    fn = f"{pv}.{TAG}.xbps"
+    if fn not in sizes and f"{pv}.noarch.xbps" in sizes:
+        fn = f"{pv}.noarch.xbps"
+        
+    size = sizes.get(fn)
+    category = "template"
+    
+    if size is not None:
+        category = "xbps" # File ada di release, tapi gagal masuk repodata CI
+
     out.append({
         "name": name, "version": t["version"], "revision": t["revision"],
         "arch": TAG, "archs": t["archs"],
-        "size": None, "category": "template",   # template saja, biner belum dibangun
+        "size": size, "category": category,
         "desc": t["description"],
         "homepage": t["homepage"], "maintainer": t["maintainer"],
         "distributor": t["distributor"], "license": t["license"],

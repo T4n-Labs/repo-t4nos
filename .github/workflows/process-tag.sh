@@ -134,9 +134,16 @@ sorted_candidates() {
 
 mkdir -p "$WORK/repo"
 download_one() {
-  local fn="$1" tries=3 i=1
+  local fn="$1" tries=3 i=1 url
+  # Dapatkan URL unduhan langsung dari API
+  url=$(gh release view "$TAG" -R "$GH_REPO" --json assets -q ".assets[] | select(.name==\"$fn\") | .url" 2>/dev/null || true)
+  if [ -z "$url" ]; then
+    echo "::warning::$TAG: asset tidak ditemukan di release: $fn"
+    return 1
+  fi
+  
   while [ "$i" -le "$tries" ]; do
-    if gh release download "$TAG" -p "$fn" -D "$WORK/repo" --clobber 2>/dev/null; then
+    if curl -fsSL -H "Authorization: token $GH_TOKEN" -H "Accept: application/octet-stream" "$url" -o "$WORK/repo/$fn"; then
       return 0
     fi
     echo "::warning::$TAG: gagal unduh $fn (percobaan $i/$tries), ulangi 2 detik..."
