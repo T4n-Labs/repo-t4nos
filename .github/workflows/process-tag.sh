@@ -133,14 +133,18 @@ sorted_candidates() {
 
 mkdir -p "$WORK/repo"
 download_one() {
-  local fn="$1" tries=3 i=1 url
+  local fn="$1" tries=3 i=1 url auth=()
   url=$(gh release view "$TAG" -R "$GH_REPO" --json assets -q ".assets[] | select(.name==\"$fn\") | .url" 2>/dev/null || true)
   if [ -z "$url" ]; then
     echo "::warning::$TAG: asset tidak ditemukan di release: $fn"
     return 1
   fi
+  # Cek apakah GH_TOKEN ada sebelum dimasukkan ke argumen curl
+  if [ -n "${GH_TOKEN:-}" ]; then
+    auth=(-H "Authorization: token $GH_TOKEN")
+  fi
   while [ "$i" -le "$tries" ]; do
-    if curl -fsSL -H "Authorization: token $GH_TOKEN" -H "Accept: application/octet-stream" "$url" -o "$WORK/repo/$fn"; then
+    if curl -fsSL "${auth[@]}" -H "Accept: application/octet-stream" "$url" -o "$WORK/repo/$fn"; then
       return 0
     fi
     echo "::warning::$TAG: gagal unduh $fn (percobaan $i/$tries), ulangi 2 detik..."
@@ -251,7 +255,7 @@ while IFS= read -r fn; do
   fresh_sig "$fn" || printf '%s\n' "$fn" >> "$WORK/unsigned"
 done < "$WORK/chosen"
 
-# ── repodata stale? ─���
+# ── repodata stale? ──
 repodata_stale=no
 if [ "$has_repodata" = yes ]; then
   while IFS= read -r fn; do
