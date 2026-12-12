@@ -91,6 +91,7 @@ delete_orphans() {
 }
 
 # ── tag tanpa satu pun .xbps: bersihkan ──
+echo "==> $TAG: jumlah kandidat .xbps = $(wc -l < "$WORK/xbps")"
 if [ ! -s "$WORK/xbps" ]; then
   if [ -s "$WORK/orphans" ] || [ "$has_repodata" = yes ]; then
     delete_orphans
@@ -132,7 +133,19 @@ sorted_candidates() {
 }
 
 mkdir -p "$WORK/repo"
-download_one() { gh release download "$TAG" -p "$1" -D "$WORK/repo" --clobber; }
+download_one() {
+  local fn="$1" tries=3 i=1
+  while [ "$i" -le "$tries" ]; do
+    if gh release download "$TAG" -p "$fn" -D "$WORK/repo" --clobber 2>/dev/null; then
+      return 0
+    fi
+    echo "::warning::$TAG: gagal unduh $fn (percobaan $i/$tries), ulangi 2 detik..."
+    sleep 2
+    i=$((i + 1))
+  done
+  echo "::warning::$TAG: asset tidak dapat diunduh setelah $tries percobaan: $fn"
+  return 1
+}
 
 verify_one() {
   local fn="$1" f="$WORK/repo/$1" want
@@ -177,7 +190,10 @@ while IFS= read -r name; do
     fi
     un_yanked=$((un_yanked + 1))
     if fresh_sig "$fn"; then pick="$fn"; idx=$i; break; fi
-    download_one "$fn"
+    if ! download_one "$fn"; then
+      printf '%s\n' "$fn" >> "$WORK/rejected"
+      continue
+    fi
     if verify_one "$fn"; then pick="$fn"; idx=$i; break; fi
     printf '%s\n' "$fn" >> "$WORK/rejected"
   done
@@ -250,7 +266,10 @@ fi
 : > "$WORK/verified"
 while IFS= read -r fn; do
   if [ ! -f "$WORK/repo/$fn" ]; then
-    download_one "$fn"
+    if ! download_one "$fn"; then
+      echo "::error::$TAG: gagal mengunduh berkas terpilih: $fn — dihentikan tanpa perubahan"
+      exit 1
+    fi
     if ! verify_one "$fn"; then
       echo "::error::$TAG: berkas tepercaya gagal verifikasi ulang: $fn — dihentikan tanpa perubahan"
       exit 1
