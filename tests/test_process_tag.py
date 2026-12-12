@@ -112,7 +112,7 @@ class ProcessTag(T.TestCase):
         os.makedirs(os.path.join(self.h, "bin"))
         os.makedirs(os.path.join(self.h, "fix", "files"))
         T.write(os.path.join(self.h, "bin", "gh"), GH, 0o755)
-        T.write(os.path.join(self.h, "bin", "curl"), CURL, 0o755)  # <-- MOCK CURL DITAMBAHKAN
+        T.write(os.path.join(self.h, "bin", "curl"), CURL, 0o755)
         T.write(os.path.join(self.h, "bin", "xbps-uhelper"), UHELPER, 0o755)
         T.write(os.path.join(self.h, "bin", "bsdtar"), '#!/usr/bin/env bash\nexec tar "$@"\n', 0o755)
         T.write(os.path.join(self.h, "bin", "xbps-rindex"), RINDEX, 0o755)
@@ -164,7 +164,6 @@ class ProcessTag(T.TestCase):
         self.assertEqual(r.rc, 0, r.out)
         self.assertIn("tidak ada yang perlu diproses", r.out)
         self.assertEqual(r.events, [])
-        # UBAH: cek curl, bukan release download
         self.assertFalse([c for c in r.calls if "curl" in c], "tidak perlu mengunduh apa pun")
 
     # ── (c2) versi baru gagal verifikasi tidak menghapus versi lama; (c3) tanpa churn ──
@@ -290,7 +289,6 @@ class ProcessTag(T.TestCase):
                           ("x86_64-repodata", T1)])
         self.assertEqual(r.rc, 0, r.out)
         self.assertEqual(r.out.count("::error::"), 2, r.out)
-        # UBAH: cek curl, bukan release download
         dl = [c for c in r.calls if "curl" in c]
         self.assertEqual(len(dl), 1)
         self.assertIn(z, dl[0])

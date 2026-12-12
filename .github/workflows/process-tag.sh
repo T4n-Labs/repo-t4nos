@@ -91,7 +91,6 @@ delete_orphans() {
 }
 
 # ── tag tanpa satu pun .xbps: bersihkan ──
-echo "==> $TAG: jumlah kandidat .xbps = $(wc -l < "$WORK/xbps")"
 if [ ! -s "$WORK/xbps" ]; then
   if [ -s "$WORK/orphans" ] || [ "$has_repodata" = yes ]; then
     delete_orphans
@@ -135,13 +134,11 @@ sorted_candidates() {
 mkdir -p "$WORK/repo"
 download_one() {
   local fn="$1" tries=3 i=1 url
-  # Dapatkan URL unduhan langsung dari API
   url=$(gh release view "$TAG" -R "$GH_REPO" --json assets -q ".assets[] | select(.name==\"$fn\") | .url" 2>/dev/null || true)
   if [ -z "$url" ]; then
     echo "::warning::$TAG: asset tidak ditemukan di release: $fn"
     return 1
   fi
-  
   while [ "$i" -le "$tries" ]; do
     if curl -fsSL -H "Authorization: token $GH_TOKEN" -H "Accept: application/octet-stream" "$url" -o "$WORK/repo/$fn"; then
       return 0
@@ -254,7 +251,7 @@ while IFS= read -r fn; do
   fresh_sig "$fn" || printf '%s\n' "$fn" >> "$WORK/unsigned"
 done < "$WORK/chosen"
 
-# ── repodata stale? ──
+# ── repodata stale? ─���
 repodata_stale=no
 if [ "$has_repodata" = yes ]; then
   while IFS= read -r fn; do
