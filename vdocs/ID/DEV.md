@@ -29,7 +29,6 @@ menghasilkan paket biner saja. Website ada di repositori terpisah (`repo-site`).
 
 ```
 repo-t4nos/
-├── .github/CODEOWNERS          # BELUM ADA (direncanakan; proteksi ditunda, §12)
 ├── .github/workflows/
 │   ├── process.yml             # workflow produksi (4 job; PEGANG SECRET)
 │   ├── process-tag.sh          # per-tag: inventory → verifikasi → sign → prune (PEGANG SECRET)
@@ -47,9 +46,10 @@ repo-t4nos/
 │       ├── template.sh         # parser template + ekspansi archs
 │       ├── env.sh              # setup, sync, flag xbps-src
 │       ├── build.sh            # menu paket/arsitektur + build
-│       ├── upload.sh           # upload release + version picker + trigger CI
+│       ├── upload.sh           # upload release + menu arch/versi + trigger CI
 │       ├── rollback.sh         # rollback + yank (menu interaktif)
-│       ├── git.sh              # tawaran push / pull-request
+│       ├── git.sh              # push (rebase + retry) / tawaran pull-request
+│       ├── list.sh             # status build lokal (`tools -l`)
 │       └── search.sh           # `tools search <query>`
 ├── tests/                      # suite test resmi: `bash tests/run.sh` (§15)
 │   ├── run.sh                  # runner lokal + CI; trap membersihkan /tmp
@@ -70,21 +70,10 @@ repo-t4nos/
 ```
 
 Hanya `*.yml` di `.github/workflows/` (`process.yml`, `test.yml`) yang diparse sebagai workflow. File `.sh`
-dan `.py` di situ adalah helper biasa, ditaruh di sana karena dua alasan konkret:
-
-- `process-tag.sh` berisi logika signing, jadi ikut terlindungi CODEOWNERS +
-  branch protection yang dimaksudkan untuk `.github/workflows/`.
-- Job `process` memakai `sparse-checkout: .github/workflows`, jadi template
-  kontributor tidak pernah ter-checkout ke job pemegang secret. Skrip yang
-  dipanggil job itu karena itu harus berada di dalam direktori tersebut.
-
-**Status proteksi (24 Nov 2026):** `.github/CODEOWNERS` belum ada dan `main` belum
-diproteksi (tidak ada ruleset maupun classic protection). Ini **disengaja**:
-hardening ditunda sampai repo terbukti bisa dipakai publik. Sisi baik: job
-`commit` bisa push `json/` tanpa hambatan. Sisi buruk: siapa pun dengan akses
-Write bisa mengubah `.github/workflows/` tanpa review. Saat hardening, aktifkan
-keduanya bersamaan dan izinkan `github-actions` + Founder bypass, kalau tidak job
-`commit` gagal 3× (§11).
+dan `.py` di situ adalah helper biasa. File itu ditaruh di sana karena job `process`
+memakai `sparse-checkout: .github/workflows`, jadi template kontributor tidak
+pernah ter-checkout ke job pemegang secret — skrip yang dipanggil job itu karena
+itu harus berada di dalam direktori tersebut.
 
 ### Release tag (9)
 
@@ -245,7 +234,8 @@ vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
 vdev/tools.sh -c              # xbps-src clean: default + semua masterdir-*
 vdev/tools.sh -z [-y]         # xbps-src zap: default + semua masterdir-* (konfirmasi)
 vdev/tools.sh -rm [-y]        # hapus konfigurasi setup/prep-cross (interaktif)
-vdev/tools.sh -u [pkg...]     # upload + trigger CI, lalu tawarkan push/PR
+vdev/tools.sh -u [pkg...] [-a arch...|all] # upload + trigger CI, lalu tawarkan push/PR
+vdev/tools.sh -l [-v] [pkg...] # status build lokal: binary vs template
 vdev/tools.sh -r <pkg> [ver] [-y] # rollback ke versi stabil sebelumnya
 vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # hapus versi spesifik dari release
 vdev/tools.sh search <query>  # cari template (nama/deskripsi)
@@ -270,6 +260,28 @@ vdev/tools.sh -b zvc    -a 'x86_64*'     # x86_64 glibc + musl
 
 Arsitektur yang diminta diiriskan dengan `archs` template; irisannya ditampilkan
 sebelum build. Paket `noarch` dibuild sekali, pada target pertama yang dipilih.
+
+### Status build lokal (`-l`)
+
+```sh
+vdev/tools.sh -l              # semua template
+vdev/tools.sh -l tpkg zvc     # paket terpilih
+vdev/tools.sh -l -v           # detail per arch
+```
+
+`-l` / `--list` hanya membaca `void-packages/hostdir/binpkgs` — sepenuhnya offline
+dan tidak pernah memanggil API GitHub. Setiap template mendapat satu status:
+
+| Status | Arti |
+|---|---|
+| `binary` | semua arch yang didukung sudah punya `.xbps` lokal |
+| `partial` | sebagian arch sudah dibuild, sebagian belum |
+| `template` | belum ada biner lokal |
+| `no-arch` | template tidak mendukung satu arch pun |
+
+`-v` / `--verbose` menampilkan daftar arch yang didukung beserta arch yang sudah
+dibuild dan yang masih kurang. Biner `noarch` dihitung menutupi semua arch yang
+didukung.
 
 ### Setup, prep-cross, doctor, update, force, clean, zap, remove
 
@@ -316,7 +328,7 @@ vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # hapus versi spesifik dari release
 
 *   **`-r` / `--rollback`**: Memundurkan versi rilis ke versi stabil sebelumnya. Alur: tentukan paket/versi target (argumen atau menu) -> pilih arch (menu, atau semua arch yang didukung bila `-y`) -> build yang belum ada -> upload -> trigger CI dengan parameter `yank` untuk menghapus versi yang lebih tinggi secara otomatis. `[versi_revisi]` default `_1`; `-y` juga melewati konfirmasi. `T4N_ROLLBACK_ARCHS` dapat membatasi arch yang di-upload saat rollback.
 *   **`--yank`**: Menghapus versi tertentu dari release tanpa mengubah template. Berguna jika ada rilis rusak. Format: `tpkg:1.1.0_2` (semua arch) atau `tpkg:1.1.0_2@x86_64` (arch spesifik).
-*   **Pemilih Versi (`-u`)**: Saat melakukan upload (`-u`), jika ada lebih dari 1 versi biner `.xbps` di `hostdir/binpkgs`, tool akan memunculkan menu pemilihan (grid) untuk memilih versi mana yang akan di-upload. `T4N_UPLOAD_VERSION=<versi_revisi>` melewati menu; `T4N_SKIP_CI_TRIGGER=1` hanya meng-upload tanpa men-trigger CI.
+*   **Pemilih Versi & Arch (`-u`)**: Saat melakukan upload (`-u`), jika ada lebih dari 1 versi biner `.xbps` di `hostdir/binpkgs`, tool akan memunculkan menu pemilihan (grid) untuk memilih versi mana yang akan di-upload. Setelah itu muncul menu arch yang hanya berisi arch dengan biner lokal; `[N] all` memilih semua arch yang tersedia, dan input kosong berarti all. `-a`/`--arch` langsung menentukan arch dan `-a all` melewati menu arch. `T4N_UPLOAD_VERSION=<versi_revisi>` melewati menu versi; `T4N_SKIP_CI_TRIGGER=1` hanya meng-upload tanpa men-trigger CI.
 
 ### FIX.sh (hook per-paket)
 
@@ -412,7 +424,9 @@ semua nama dan keberadaan template **sebelum** clone/bootstrap `void-packages`.
 ### Upload
 
 ```sh
-vdev/tools.sh -u tpkg
+vdev/tools.sh -u tpkg                          # menu versi + arch (TTY)
+vdev/tools.sh -u tpkg -a x86_64 x86_64-musl    # arch eksplisit, tanpa menu
+vdev/tools.sh -u tpkg -a all                   # semua biner lokal, tanpa menu arch
 ```
 
 1. `gh auth status`: belum login → error jelas dan upload/trigger dilewati (exit 1).
@@ -421,14 +435,22 @@ vdev/tools.sh -u tpkg
 2. **Punya write:** mencocokkan file `.xbps` di `void-packages/hostdir/binpkgs`
    dengan `pkgname` + subpackage. Jika ada lebih dari 1 versi untuk paket yang sama,
    tool akan memunculkan **menu pemilihan versi** (grid UI) untuk memilih versi mana
-   yang akan di-upload. Tool mengarahkannya ke tag (`noarch` → semua tag yang didukung;
-   arsitektur di luar `archs` → warning dan dilewati), upload dengan `--clobber`, lalu
-   men-trigger `process.yml` **sekali** dengan daftar tag yang tersentuh.
+   yang akan di-upload. **Menu arch** (`menu_upload_arch`) lalu hanya menampilkan arch
+   yang benar-benar punya `.xbps` lokal; `[N] all` (N = jumlah arch tersedia + 1)
+   memilih semuanya, dan input kosong berarti all. `-a`/`--arch` melewati menu;
+   `-a all` berarti "semua biner lokal" secara eksplisit. Tool mengarahkannya ke tag
+   (`noarch` → semua tag yang didukung; arsitektur di luar `archs` → warning dan
+   dilewati), upload dengan `--clobber`, lalu men-trigger `process.yml` **sekali**
+   dengan daftar tag yang tersentuh.
 3. **Tanpa write:** upload dan trigger dilewati, dengan pemberitahuan bahwa
    maintainer akan build dan upload setelah PR di-merge.
-4. Dua-duanya tetap menawarkan `git push`, dan menawarkan buka PR kalau `origin`
-   bukan `T4n-Labs/repo-t4nos`. Tawaran aman tanpa TTY (EOF = "tidak") dan tidak
-   mengubah exit code setelah upload sukses.
+4. Dua-duanya tetap menawarkan `git push`. Sebelum push, tool menjalankan `git pull
+   --rebase --autostash`, mencoba push hingga 3× (jeda 2 detik), dan memakai
+   `-u origin <branch>` untuk branch baru. Konflik rebase menampilkan langkah manual
+   dan tidak membuat script crash atau mengubah exit code. Setelah itu tool menawarkan
+   buka PR (helper `_git_offer_pr`) kalau `origin` bukan `T4n-Labs/repo-t4nos`.
+   Tawaran aman tanpa TTY (EOF = "tidak") dan tidak mengubah exit code setelah upload
+   sukses.
 
 Subpackage dikenali dari `subpackages=` **dan** fungsi `<nama>_package()` (mis. `radare2-devel_package`); keduanya hanya dibaca, tidak dieksekusi.
 
@@ -517,6 +539,9 @@ prune       hapus .xbps + .sig2 lama TERAKHIR, lalu .sig2 yatim
 
 Detail yang perlu diketahui:
 
+- **Retry unduhan.** Setiap unduhan asset dicoba hingga 3× (jeda 2 detik). Jika semua
+  percobaan gagal, asset dicatat sebagai `rejected` dan penelusuran lanjut ke kandidat
+  berikutnya; job hanya `exit 1` bila asset yang sudah **terpilih** gagal diunduh.
 - **Kalibrasi `cmpver`.** Daripada mengasumsikan apakah `xbps-uhelper cmpver`
   melapor lewat stdout atau exit code, skrip menjalankan dua probe yang jawabannya
   sudah diketahui lalu mencocokkan signature-nya. Kalau kedua probe terlihat
@@ -688,7 +713,7 @@ perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 | **Signing berjalan** — tag punya `.xbps` + `.sig2` + `<tag>-repodata` | screenshot Releases (`tpkg-1.1.0_1`, lalu `_2`) (24 Nov) |
 | `FINGERPRINT` di `setup.sh` = MD5 blob `keys/key.pem.pub` | dihitung ulang (25 Nov) |
 | `json/<tag>/packages.json` ×9 sudah ter-commit CI | `ls json/*` |
-| `.github/workflows/` = 4 file (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modul (ditambah rollback.sh); `tests/` = 12 berkas | `ls`, `test_invariants` |
+| `.github/workflows/` = 4 file (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 9 modul (ditambah list.sh); `tests/` = 12 berkas | `ls`, `test_invariants` |
 | `process.yml` = 4 job; step `json` memakai `shell: bash`; `permissions` per job; action dipin SHA | `grep` + `yaml.safe_load` |
 | **`bash tests/run.sh`: 9 suite, 465 pemeriksaan, semuanya lulus** (syntax 45, runner 8, invarian 26, workflow 15, docs 14 [1 dilewati bila `CLAUDE.md` tidak ada di repo], paritas parser 11, gen-json 15, process-tag 29, vdev 302) | keluaran lokal 6 Des 2026 (bash 5.2, python 3.12) |
 | Parser Bash/awk ≡ Python: kasus tepi `#`/kutip/escape/trim, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, koma/spasi), anti-glob terhadap cwd, resep "beracun" tidak dieksekusi | `tests/test_parser_parity.py` |
@@ -707,7 +732,7 @@ perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 | Perilaku nyata `gh release upload --clobber` (apakah `updated_at` `.xbps` maju) dan `xbps-uhelper cmpver` dengan `pkgver` penuh | hanya diuji dengan stub; verifikasi di CI nyata |
 | Image container Void tidak terpin | variabel repo `VOID_IMAGE_TAG` belum diset → `latest` |
 | Worker + domain aktif | `DNS-check.sh` 14/14 (22 Nov), belum diverifikasi ulang |
-| Branch protection, ruleset, `.github/CODEOWNERS` | **tidak ada** (24 Nov, belum diverifikasi ulang) — ditunda sampai repo terbukti dipakai publik |
+| Branch protection, ruleset | **tidak ada** (24 Nov, belum diverifikasi ulang) — ditunda sampai repo terbukti dipakai publik |
 | Environment `signing` dibatasi ke `main` | `deployment-branch-policies` 404 (24 Nov) → belum dibatasi |
 | `CONTRIBUTING*`, LICENSE | belum ada / belum diputuskan |
 | Tag `armv6l-musl`, `armv7l-musl` | belum ada paket biner → `xbps-install -S` 404 untuk arsitektur itu |
@@ -724,7 +749,7 @@ perintah, uji di sandbox, atau log CI; yang lain ditandai eksplisit.
 
 Urutan tersisa: set `VOID_IMAGE_TAG` → verifikasi `--clobber`/`updated_at` di CI nyata →
 `xbps-install -S` di sistem bersih dengan conf **manual ke domain** → hardening
-(CODEOWNERS, branch protection, pembatasan Environment).
+(branch protection, pembatasan Environment).
 
 **Penting:** `setup.sh` secara default menunjuk domain (Worker), jadi menjalankannya
 menguji Worker. Kalau `T4N_BASE` di-override ke URL release, Worker tidak ikut diuji.

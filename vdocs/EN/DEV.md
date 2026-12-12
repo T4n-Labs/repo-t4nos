@@ -28,7 +28,6 @@ repository (`repo-site`).
 
 ```
 repo-t4nos/
-├── .github/CODEOWNERS          # NOT PRESENT yet (planned; protection deferred, §12)
 ├── .github/workflows/
 │   ├── process.yml             # production workflow (4 jobs; HOLDS SECRET)
 │   ├── process-tag.sh          # per-tag: inventory → verify → sign → prune (HOLDS SECRET)
@@ -46,9 +45,10 @@ repo-t4nos/
 │       ├── template.sh         # template parser + archs expansion
 │       ├── env.sh              # setup, sync, xbps-src flags
 │       ├── build.sh            # package/architecture menus + build
-│       ├── upload.sh           # release upload + version picker + CI trigger
+│       ├── upload.sh           # release upload + arch/version menus + CI trigger
 │       ├── rollback.sh         # rollback + yank (interactive menus)
-│       ├── git.sh              # push / pull-request offer
+│       ├── git.sh              # push (rebase + retry) / pull-request offer
+│       ├── list.sh             # local build status (`tools -l`)
 │       └── search.sh           # `tools search <query>`
 ├── tests/                      # official test suite: `bash tests/run.sh` (§15)
 │   ├── run.sh                  # runner for local + CI; trap cleans /tmp
@@ -69,20 +69,10 @@ repo-t4nos/
 ```
 
 Only `*.yml` in `.github/workflows/` (`process.yml`, `test.yml`) is parsed as a workflow. The `.sh` and `.py`
-files there are plain helpers, placed there for two concrete reasons:
-
-- `process-tag.sh` holds the signing logic, so it inherits the CODEOWNERS +
-  branch protection intended for `.github/workflows/`.
-- The `process` job uses `sparse-checkout: .github/workflows`, so contributor
-  templates are never checked out into the secret-holding job. The script it
-  calls must therefore live inside that directory.
-
-**Protection status (24 Nov 2026):** `.github/CODEOWNERS` does not exist and
-`main` is unprotected (no ruleset, no classic protection). This is **deliberate**:
-hardening is deferred until the repo is proven usable publicly. Upside: the
-`commit` job can push `json/` freely. Downside: anyone with Write access can
-change `.github/workflows/` without review. When hardening, enable both together
-and allow `github-actions` + Founder to bypass, or the `commit` job fails 3× (§11).
+files there are plain helpers. They live there because the `process` job uses
+`sparse-checkout: .github/workflows`, so contributor templates are never checked
+out into the secret-holding job — the script it calls must therefore live inside
+that directory.
 
 ### Release tags (9)
 
@@ -241,7 +231,8 @@ vdev/tools.sh -f <pkg>        # force rebuild (xbps-src -f)
 vdev/tools.sh -c              # xbps-src clean: default + every masterdir-*
 vdev/tools.sh -z [-y]         # xbps-src zap: default + every masterdir-* (asks to confirm)
 vdev/tools.sh -rm [-y]        # remove setup/prep-cross configuration (interactive)
-vdev/tools.sh -u [pkg...]     # upload + trigger CI, then offer push/PR
+vdev/tools.sh -u [pkg...] [-a arch...|all] # upload + trigger CI, then offer push/PR
+vdev/tools.sh -l [-v] [pkg...] # local build status: binary vs template
 vdev/tools.sh -r <pkg> [ver] [-y] # roll back to a previous stable version
 vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # remove specific version from release
 vdev/tools.sh search <query>  # search templates by name/description
@@ -267,6 +258,28 @@ vdev/tools.sh -b zvc    -a 'x86_64*'     # glibc + musl x86_64
 Requested architectures are intersected with the template's `archs`; the
 intersection is printed before building. `noarch` packages build once, on the
 first selected target.
+
+### Local build status (`-l`)
+
+```sh
+vdev/tools.sh -l              # every template
+vdev/tools.sh -l tpkg zvc     # selected packages
+vdev/tools.sh -l -v           # per-arch detail
+```
+
+`-l` / `--list` reads only `void-packages/hostdir/binpkgs` — it is fully offline
+and never calls the GitHub API. Each template gets one status:
+
+| Status | Meaning |
+|---|---|
+| `binary` | every supported arch has a local `.xbps` |
+| `partial` | some supported archs are built, some are not |
+| `template` | no local binary yet |
+| `no-arch` | the template supports no architecture |
+
+`-v` / `--verbose` prints the supported arch list plus which archs are already
+built and which are still missing. A `noarch` binary counts as covering every
+supported arch.
 
 ### Setup, prep-cross, doctor, update, force, clean, zap, remove
 
@@ -313,7 +326,7 @@ vdev/tools.sh --yank <pkg>:<ver_rev>[@arch] # remove a specific version from the
 
 *   **`-r` / `--rollback`**: Rolls the release back to a previous stable version. Flow: choose the package/target version (arguments or menus) -> choose arches (menu, or every supported arch with `-y`) -> build anything missing -> upload -> trigger CI with `yank` to automatically remove higher versions. `[version_revision]` defaults to `_1`; `-y` also skips confirmation. `T4N_ROLLBACK_ARCHS` can restrict which arches are uploaded during a rollback.
 *   **`--yank`**: Removes a specific version from the release without changing the template. Useful if a release is broken. Format: `tpkg:1.1.0_2` (all arches) or `tpkg:1.1.0_2@x86_64` (specific arch).
-*   **Version Picker (`-u`)**: When uploading (`-u`), if there are multiple `.xbps` versions in `hostdir/binpkgs`, the tool presents a grid menu to select exactly which version to upload. `T4N_UPLOAD_VERSION=<version_revision>` skips the menu; `T4N_SKIP_CI_TRIGGER=1` uploads without triggering CI.
+*   **Version & arch pickers (`-u`)**: When uploading (`-u`), if there are multiple `.xbps` versions in `hostdir/binpkgs`, the tool presents a grid menu to select exactly which version to upload. It then offers an arch menu limited to archs whose local binary exists; `[N] all` selects every available arch, and empty input defaults to all. `-a`/`--arch` supplies archs directly and `-a all` skips the arch menu. `T4N_UPLOAD_VERSION=<version_revision>` skips the version menu; `T4N_SKIP_CI_TRIGGER=1` uploads without triggering CI.
 
 ### FIX.sh (per-package hook)
 
@@ -408,7 +421,9 @@ plus "must not start with `.` or `-"`); unsafe names are rejected with an error.
 ### Upload
 
 ```sh
-vdev/tools.sh -u tpkg
+vdev/tools.sh -u tpkg                          # version + arch menus (TTY)
+vdev/tools.sh -u tpkg -a x86_64 x86_64-musl    # explicit archs, no menu
+vdev/tools.sh -u tpkg -a all                   # every local binary, no arch menu
 ```
 
 1. `gh auth status`: not logged in → a clear error, and upload/trigger are skipped
@@ -418,14 +433,21 @@ vdev/tools.sh -u tpkg
 2. **With write:** matches `.xbps` files in `void-packages/hostdir/binpkgs`
    against `pkgname` + subpackages. If multiple versions of the same package exist,
    an interactive **version picker** (grid UI) prompts you to choose exactly which
-   version to upload. It then routes them to tags (`noarch` → every supported tag; an
-   architecture outside `archs` → warning and skipped), uploads with `--clobber`, then
-   triggers `process.yml` **once** with the list of touched tags.
+   version to upload. The **arch menu** (`menu_upload_arch`) then lists only archs
+   that actually have a local `.xbps`; `[N] all` (N = number of available archs + 1)
+   selects all of them, and empty input defaults to all. `-a`/`--arch` skips the
+   menu; `-a all` means "all local binaries" explicitly. It routes the files to tags
+   (`noarch` → every supported tag; an architecture outside `archs` → warning and
+   skipped), uploads with `--clobber`, then triggers `process.yml` **once** with the
+   list of touched tags.
 3. **Without write:** upload and trigger are skipped, with a notice that a
    maintainer will build and upload after the PR is merged.
-4. Either way, offers `git push`, and offers to open a PR if `origin` is not
-   `T4n-Labs/repo-t4nos`. The offer is safe without a TTY (EOF = "no") and does not
-   change the exit code after a successful upload.
+4. Either way, offers `git push`. Before pushing it runs `git pull --rebase
+   --autostash`, retries the push up to 3× (2 s apart), and pushes a new branch with
+   `-u origin <branch>`. A rebase conflict prints manual resolution steps and does not
+   crash or change the exit code. It then offers to open a PR (helper `_git_offer_pr`)
+   if `origin` is not `T4n-Labs/repo-t4nos`. The offer is safe without a TTY (EOF =
+   "no") and does not change the exit code after a successful upload.
 
 Subpackages are recognised from `subpackages=` **and** from `<name>_package()` functions (e.g. `radare2-devel_package`); both are only read, never executed.
 
@@ -511,6 +533,9 @@ prune       delete old .xbps + .sig2 LAST, then orphan .sig2
 
 Details worth knowing:
 
+- **Download retry.** Every asset download is attempted up to 3× (2 s apart). If all
+  attempts fail, the asset is recorded as `rejected` and the walk continues to the next
+  candidate; the job only exits 1 when an already-**chosen** asset cannot be downloaded.
 - **`cmpver` calibration.** Rather than assuming whether `xbps-uhelper cmpver`
   reports via stdout or exit code, the script runs two probes with known answers
   and matches the signature. If both probes look identical, pruning is aborted
@@ -681,7 +706,7 @@ CI log evidence; everything else is marked explicitly.
 | **Signing works** — tags hold `.xbps` + `.sig2` + `<tag>-repodata` | Releases screenshot (`tpkg-1.1.0_1`, then `_2`) (24 Nov) |
 | `FINGERPRINT` in `setup.sh` = MD5 of the `keys/key.pem.pub` blob | recomputed (25 Nov) |
 | `json/<tag>/packages.json` ×9 already committed by CI | `ls json/*` |
-| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 8 modules (added rollback.sh); `tests/` = 12 files | `ls`, `test_invariants` |
+| `.github/workflows/` = 4 files (`process.yml`, `process-tag.sh`, `gen-json.py`, `test.yml`); `vdev/src/` = 9 modules (added list.sh); `tests/` = 12 files | `ls`, `test_invariants` |
 | `process.yml` = 4 jobs; `json` step uses `shell: bash`; per-job `permissions`; actions pinned to SHAs | `grep` + `yaml.safe_load` |
 | **`bash tests/run.sh`: 9 suites, 465 checks, all passing** (syntax 45, runner 8, invariants 26, workflows 15, docs 14 [1 skipped when `CLAUDE.md` is not in the repo], parser parity 11, gen-json 15, process-tag 29, vdev 302) | local output 6 Dec 2026 (bash 5.2, python 3.12) |
 | Bash/awk ≡ Python parser: edge cases for `#`/quotes/escapes/trimming, `archs` (`""`, `noarch`, `all`, `*`, `~`, `~~`, comma/space), anti-glob against cwd, "poisoned" recipes never executed | `tests/test_parser_parity.py` |
@@ -700,7 +725,7 @@ CI log evidence; everything else is marked explicitly.
 | Real behaviour of `gh release upload --clobber` (does the `.xbps` `updated_at` advance?) and `xbps-uhelper cmpver` with a full `pkgver` | tested with stubs only; verify in real CI |
 | Void container image not pinned | repo variable `VOID_IMAGE_TAG` not set → `latest` |
 | Worker + domain live | `DNS-check.sh` 14/14 (22 Nov), not re-verified |
-| Branch protection, ruleset, `.github/CODEOWNERS` | **absent** (24 Nov, not re-verified) — deferred until public usability is proven |
+| Branch protection, ruleset | **absent** (24 Nov, not re-verified) — deferred until public usability is proven |
 | Environment `signing` restricted to `main` | `deployment-branch-policies` 404 (24 Nov) → not restricted |
 | `CONTRIBUTING*`, LICENSE | absent / undecided |
 | Tags `armv6l-musl`, `armv7l-musl` | no binary package yet → `xbps-install -S` 404 for those architectures |
@@ -717,7 +742,7 @@ CI log evidence; everything else is marked explicitly.
 
 Remaining order: set `VOID_IMAGE_TAG` → verify `--clobber`/`updated_at` in real CI →
 `xbps-install -S` on a clean system with a **manual conf pointing at the domain** →
-hardening (CODEOWNERS, branch protection, Environment restriction).
+hardening (branch protection, Environment restriction).
 
 **Important:** `setup.sh` points at the domain (Worker) by default, so running it
 does exercise the Worker. If `T4N_BASE` is overridden to the release URL, the Worker
