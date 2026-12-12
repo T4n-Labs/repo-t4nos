@@ -14,13 +14,13 @@
     "category": "xbps",
     "desc": "Integrated platform for performing security testing of web applications",
     "homepage": "https://portswigger.net/burp",
-    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "custom:Proprietary"
   },
   {
     "name": "letx",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "revision": "1",
     "arch": "x86_64-musl",
     "archs": [
@@ -34,11 +34,11 @@
       "armv7l-musl",
       "i686"
     ],
-    "size": 22263,
+    "size": 21474,
     "category": "xbps",
     "desc": "CLI Tools - VUR Helper",
     "homepage": "https://github.com/gh0st4n/Let-X",
-    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "GPL-3.0"
   },
@@ -53,7 +53,7 @@
       "aarch64",
       "armv7l"
     ],
-    "size": 68546559,
+    "size": 68546574,
     "category": "xbps",
     "desc": "PowerShell for every system!",
     "homepage": "https://learn.microsoft.com/en-us/powershell/",
@@ -81,7 +81,7 @@
     "category": "xbps",
     "desc": "Advanced command line debugger and hexadecimal editor",
     "homepage": "https://www.radare.org",
-    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "LGPL-3.0-only"
   },
@@ -97,7 +97,7 @@
     "category": "xbps",
     "desc": "Advanced command line debugger and hexadecimal editor - development files",
     "homepage": "https://www.radare.org",
-    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
     "license": "LGPL-3.0-only"
   },
@@ -121,7 +121,7 @@
     "category": "xbps",
     "desc": "A user-friendly package manager wrapper for XBPS",
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
-    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "BSD-2-Clause"
   },
@@ -145,7 +145,7 @@
     "category": "xbps",
     "desc": "Simple Script for Zig Version Control written shell(POSIX-sh)",
     "homepage": "https://github.com/gh0st4n/ZVC/README.md",
-    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "MIT"
   }
