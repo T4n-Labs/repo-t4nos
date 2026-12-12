@@ -66,8 +66,8 @@
     "archs": [
       "x86_64"
     ],
-    "size": null,
-    "category": "template",
+    "size": 167483208,
+    "category": "xbps",
     "desc": "Penetration testing framework for developing and using exploit code",
     "homepage": "https://www.metasploit.com",
     "maintainer": "gh0st4n<darskevoid@gmail.com>",
