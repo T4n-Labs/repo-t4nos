@@ -7,8 +7,8 @@ build_style=fetch
 hostmakedepends="curl"
 depends="openjdk21"
 short_desc="Integrated platform for performing security testing of web applications"
-maintainer="gh0st4n <darskevoid@gmail.com>"
-distributor="gh0st4n <darskevoid@gmail.com>"
+maintainer="gh0st4n<darskevoid@gmail.com>"
+distributor="gh0st4n<darskevoid@gmail.com>"
 license="custom:Proprietary"
 homepage="https://portswigger.net/burp"
 

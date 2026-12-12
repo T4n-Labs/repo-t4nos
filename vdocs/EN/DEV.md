@@ -174,8 +174,8 @@ pkgname=tpkg
 version=1.1.0
 revision=1
 short_desc="A user-friendly package manager wrapper for XBPS"
-maintainer="gh0st4n <darskevoid@gmail.com>"
-distributor="gh0st4n <darskevoid@gmail.com>"
+maintainer="gh0st4n<darskevoid@gmail.com>"
+distributor="gh0st4n<darskevoid@gmail.com>"
 license="BSD-2-Clause"
 homepage="https://gitlab.com/t4n-pkg/tpkg/"
 distfiles="https://gitlab.com/t4n-pkg/tpkg/-/archive/v${version}/tpkg-${version}.tar.gz"
@@ -557,8 +557,8 @@ inside the repodata; fields absent there are taken from the template.
     "category": "xbps",
     "desc": "A user-friendly package manager wrapper for XBPS",
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
-    "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
-    "distributor": "Gh0sT4n <darskevoid@gmail.com>",
+    "maintainer": "gh0st4n<darskevoid@gmail.com>",
+    "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "BSD-2-Clause"
   }
 ]

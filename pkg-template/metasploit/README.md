@@ -97,6 +97,6 @@ sudo sv status postgresql
 Package ini disediakan untuk tujuan edukasi dan penetration testing yang sah. Penggunaan untuk aktivitas ilegal adalah tanggung jawab pengguna sepenuhnya.
 
 ---
-**Maintainer**: gh0st4n <darskevoid@gmail.com>  
+**Maintainer**: gh0st4n<darskevoid@gmail.com>  
 **License**: BSD-3-Clause  
 **Last Updated**: 2026
