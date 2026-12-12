@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suite: .github/workflows/process-tag.sh dengan stub gh / xbps-uhelper / bsdtar / xbps-rindex.
+"""Suite: .github/workflows/process-tag.sh dengan stub gh / curl / xbps-uhelper / bsdtar / xbps-rindex.
 
 Tidak ada jaringan, tidak ada xbps, tidak ada secret nyata. Fixture .xbps dibuat saat uji
 berjalan (tar berisi props.plist) di direktori sementara — tidak ada biner yang masuk repo (Invarian 1).
@@ -25,11 +25,34 @@ case "$1 $2" in
   "api repos/"*) echo 1 ;;
   "api --paginate") cat "$T4N_H/fix/assets.tsv" ;;
   "release download") cp "$T4N_H/fix/files/$5" "$7/" ;;
+  "release view") echo "https://api.github.com/repos/x/y/releases/assets/1234" ;;
   "release upload") shift 3; for f in "$@"; do [ "$f" = --clobber ] || echo "UPLOAD $(basename "$f")" >> "$T4N_H/events.log"; done ;;
   "release delete-asset") echo "DELETE $4" >> "$T4N_H/events.log" ;;
   *) echo "gh: subperintah tak terduga: $*" >&2; exit 99 ;;
 esac
 '''
+
+CURL = r'''#!/usr/bin/env bash
+echo "curl $*" >> "$T4N_H/calls.log"
+out=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+if [ -n "$out" ]; then
+    fn=$(basename "$out")
+    if [ -f "$T4N_H/fix/files/$fn" ]; then
+        cp "$T4N_H/fix/files/$fn" "$out"
+        exit 0
+    else
+        exit 1
+    fi
+fi
+exit 0
+'''
+
 UHELPER = r'''#!/usr/bin/env python3
 import os, re, sys
 c = sys.argv[1]
@@ -42,6 +65,7 @@ elif c == "cmpver":
     a, b = k(sys.argv[2]), k(sys.argv[3])
     sys.exit(1 if a > b else (255 if a < b else 0))
 '''
+
 RINDEX = r'''#!/usr/bin/env bash
 case "$1" in
   -a) echo "INDEX arch=$XBPS_ARCH $(shift; for f in "$@"; do basename "$f"; done | sort | tr '\n' ' ')" >> "$T4N_H/events.log"
@@ -88,6 +112,7 @@ class ProcessTag(T.TestCase):
         os.makedirs(os.path.join(self.h, "bin"))
         os.makedirs(os.path.join(self.h, "fix", "files"))
         T.write(os.path.join(self.h, "bin", "gh"), GH, 0o755)
+        T.write(os.path.join(self.h, "bin", "curl"), CURL, 0o755)  # <-- MOCK CURL DITAMBAHKAN
         T.write(os.path.join(self.h, "bin", "xbps-uhelper"), UHELPER, 0o755)
         T.write(os.path.join(self.h, "bin", "bsdtar"), '#!/usr/bin/env bash\nexec tar "$@"\n', 0o755)
         T.write(os.path.join(self.h, "bin", "xbps-rindex"), RINDEX, 0o755)
@@ -139,7 +164,8 @@ class ProcessTag(T.TestCase):
         self.assertEqual(r.rc, 0, r.out)
         self.assertIn("tidak ada yang perlu diproses", r.out)
         self.assertEqual(r.events, [])
-        self.assertFalse([c for c in r.calls if "release download" in c], "tidak perlu mengunduh apa pun")
+        # UBAH: cek curl, bukan release download
+        self.assertFalse([c for c in r.calls if "curl" in c], "tidak perlu mengunduh apa pun")
 
     # ── (c2) versi baru gagal verifikasi tidak menghapus versi lama; (c3) tanpa churn ──
     def test_rejected_newer_version_keeps_older_valid_one_and_causes_no_churn(self):
@@ -264,7 +290,8 @@ class ProcessTag(T.TestCase):
                           ("x86_64-repodata", T1)])
         self.assertEqual(r.rc, 0, r.out)
         self.assertEqual(r.out.count("::error::"), 2, r.out)
-        dl = [c for c in r.calls if "release download" in c]
+        # UBAH: cek curl, bukan release download
+        dl = [c for c in r.calls if "curl" in c]
         self.assertEqual(len(dl), 1)
         self.assertIn(z, dl[0])
 
