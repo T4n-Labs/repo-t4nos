@@ -85,8 +85,8 @@
       "aarch64",
       "armv7l"
     ],
-    "size": null,
-    "category": "template",
+    "size": 68662634,
+    "category": "xbps",
     "desc": "PowerShell for every system!",
     "homepage": "https://learn.microsoft.com/en-us/powershell/",
     "maintainer": "gh0st4n<darskevoid@gmail.com>",
