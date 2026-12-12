@@ -14,7 +14,7 @@ done
 VDEV_DIR="$(cd -P "$(dirname "$_self")" && pwd)"
 unset _self _dir
 
-for _m in common template env build upload git search rollback; do
+for _m in common template env build upload git search rollback list; do
     # shellcheck source=/dev/null
     . "$VDEV_DIR/src/$_m.sh"
 done
@@ -34,7 +34,12 @@ cat >&2 <<EOF
     -c,  --clean              jalankan xbps-src clean (semua masterdir)
     -z,  --zap [-y]           xbps-src zap (semua masterdir)
     -rm, --remove [-y]        hapus konfigurasi setup/prep-cross (interaktif)
-    -u,  --upload [pkg...]    upload ke tag + trigger CI, lalu push/PR
+    -u,  --upload [pkg...] [-a arch...|all]
+                                upload ke tag + trigger CI, lalu push/PR
+                                  -a: filter archs (default: menu interaktif)
+                                  -a all: upload semua biner lokal, tanpa menu
+    -l,  --list [-v] [pkg...]  status build lokal: binary vs template
+                                  -v: detail per arch
     -r,  --rollback <pkg> [version] [-y]
                                 rollback ke version_revision stabil sebelumnya
     --yank <pkg>:<ver_rev>[@arch]
@@ -59,6 +64,7 @@ case "${1:-}" in
     -z|--zap)         shift; cmd_zap "$@" ;;
     -rm|--remove)     shift; cmd_remove "$@" ;;
     -u|--upload)      shift; cmd_upload "$@" ;;
+    -l|--list)        shift; cmd_list "$@" ;;
     -r|--rollback)    shift; cmd_rollback "$@" ;;
     --yank)           shift; cmd_yank "$@" ;;
     search)           shift; cmd_search "$@" ;;
