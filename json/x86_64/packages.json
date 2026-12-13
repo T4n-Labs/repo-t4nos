@@ -75,6 +75,23 @@
     "license": "BSD-3-Clause"
   },
   {
+    "name": "obsidian",
+    "version": "1.15.1",
+    "revision": "1",
+    "arch": "x86_64",
+    "archs": [
+      "x86_64",
+      "aarch64"
+    ],
+    "size": 117022509,
+    "category": "xbps",
+    "desc": "Private and flexible writing app that adapts to the way you think",
+    "homepage": "https://obsidian.md/",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "gh0st4n <darskevoid@gmail.com>",
+    "license": "custom:Proprietary"
+  },
+  {
     "name": "powershell",
     "version": "7.6.7",
     "revision": "1",
