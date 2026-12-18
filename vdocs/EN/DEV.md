@@ -470,15 +470,19 @@ the single signer.
 
 ### Triggers
 
+- `push` to `main` with `paths: pkg-template/**` — template changes refresh
+  `json/<tag>/packages.json` through the `json` + `commit` jobs. The commit made by
+  `commit` only touches `json/**` and carries `[skip ci]`, so it cannot loop.
 - `workflow_dispatch` with inputs `tags` (default `all`) and `yank` (default `""`) — called by
   `vdev/tools.sh -u` (tags) or `vdev/tools.sh -r` / `--yank` (tags + yank).
 - `schedule` (`23 */6 * * *`) as a safety net; a no-op when nothing needs processing.
 
-`process.yml` deliberately has no `push`/`pull_request` triggers: uploading a release
-asset fires no event, and events created by `GITHUB_TOKEN` do not trigger other
-workflows. `concurrency: { group: repo-process, cancel-in-progress: false }` queues runs.
+`process.yml` deliberately has no `pull_request` trigger and no unfiltered `push`:
+uploading a release asset fires no event, and events created by `GITHUB_TOKEN` do not
+trigger other workflows. `concurrency: { group: repo-process, cancel-in-progress: false }`
+queues runs.
 
-`test.yml` is the only workflow allowed to use `push`/`pull_request` (explicit approval;
+`test.yml` is the other workflow allowed to use `push`/`pull_request` (explicit approval;
 isolated from `process.yml`, `contents: read`, no secrets; see §15).
 
 ### Jobs
@@ -965,8 +969,9 @@ Principles:
   `bash tests/run.sh -v`.
 - `pull_request` from forks is safe: a read-only token and no secrets. **Do not** switch to
   `pull_request_target` or `workflow_run`; `test_invariants` will fail.
-- **Invariant 9 exception:** `push`/`pull_request` are for `test.yml` only. `process.yml`
-  stays `workflow_dispatch` + `schedule` only. A new file in `.github/workflows/` makes
+- **Invariant 9 exception:** `test.yml` may use `push`/`pull_request`; `process.yml` may
+  use `push` only to `main` with `paths: pkg-template/**`, plus `workflow_dispatch` and
+  `schedule`. A new file in `.github/workflows/` makes
   `test_inv9_only_known_workflow_files` fail until the list is updated deliberately.
 
 ### Adding or changing tests

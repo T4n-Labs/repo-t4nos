@@ -149,9 +149,12 @@ class Invariants(T.TestCase):
                     self.assertNotIn(w, t, f)
 
     # ── Invarian 9: keamanan workflow ──
-    def test_inv9_process_yml_has_no_push_or_pr_triggers(self):
-        ev = T.on_events(rd(".github", "workflows", "process.yml"))
-        self.assertEqual(ev, {"workflow_dispatch", "schedule"})
+    def test_inv9_process_yml_triggers_are_restricted(self):
+        t = rd(".github", "workflows", "process.yml")
+        self.assertEqual(T.on_events(t), {"push", "workflow_dispatch", "schedule"})
+        # push hanya untuk perubahan pkg-template di main (pemicu update json).
+        self.assertEqual(T.event_paths(t, "push"), ["pkg-template/**"])
+        self.assertRegex(t, r"(?s)  push:\s*\n    branches:\s*\n      - main\n")
 
     def test_inv9_test_yml_is_isolated_and_readonly(self):
         t = rd(".github", "workflows", "test.yml")

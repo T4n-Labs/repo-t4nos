@@ -129,8 +129,10 @@ menolak nama di luar allowlist yang sama.
 
 ### Invarian 9 — Keamanan workflow
 
-- `process.yml` hanya boleh memiliki trigger `workflow_dispatch` dan `schedule`.
-  Jangan menambahkan `push`/`pull_request` ke `process.yml`.
+- `process.yml` hanya boleh memiliki trigger `workflow_dispatch`, `schedule`,
+  dan `push` yang dibatasi ke `branches: [main]` dengan
+  `paths: ['pkg-template/**']` (memperbarui `json/**` saat template berubah).
+  Jangan menambahkan `pull_request` atau `push` tanpa filter ke `process.yml`.
 - `test.yml` hanya boleh memiliki `pull_request`, `push` ke `main`, dan
   `workflow_dispatch`.
 - `test.yml` wajib `permissions: contents: read`, tanpa `secrets`, tanpa
@@ -303,8 +305,8 @@ CI:
   `json`, `commit`) untuk 9 tag. Hanya job `process` yang memegang `SIGN_KEY`.
 - `.github/workflows/test.yml` menjalankan `bash tests/run.sh -v` dengan
   `contents: read`, tanpa secret, dan terpisah dari `process.yml`.
-- Jangan menambahkan trigger baru ke `process.yml`; jangan menambahkan secret
-  ke `test.yml`.
+- Jangan menambahkan trigger `pull_request` atau `push` tanpa filter ke
+  `process.yml`; jangan menambahkan secret ke `test.yml`.
 
 ## 6. Konsistensi Lintas Berkas
 

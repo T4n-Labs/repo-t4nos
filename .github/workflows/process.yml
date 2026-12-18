@@ -1,6 +1,13 @@
 name: Process XBPS repositories
 
 on:
+  # Perubahan template memicu update json/** (commit hanya menyentuh json/**
+  # dan memuat [skip ci], jadi tidak berulang).
+  push:
+    branches:
+      - main
+    paths:
+      - 'pkg-template/**'
   workflow_dispatch:
     inputs:
       tags:

@@ -474,16 +474,20 @@ satu-satunya penanda tangan.
 
 ### Trigger
 
+- `push` ke `main` dengan `paths: pkg-template/**` — perubahan template memperbarui
+  `json/<tag>/packages.json` lewat job `json` + `commit`. Commit dari `commit` hanya
+  menyentuh `json/**` dan memuat `[skip ci]`, jadi tidak bisa berulang.
 - `workflow_dispatch` dengan input `tags` (default `all`) dan `yank` (default `""`) — dipanggil
   `vdev/tools.sh -u` (tags) atau `vdev/tools.sh -r` / `--yank` (tags + yank).
 - `schedule` (`23 */6 * * *`) sebagai cadangan; no-op kalau tidak ada yang perlu
   diproses.
 
-`process.yml` sengaja tanpa trigger `push`/`pull_request`: upload asset release tidak
-memicu event apa pun, dan event yang dibuat `GITHUB_TOKEN` tidak memicu workflow lain.
-`concurrency: { group: repo-process, cancel-in-progress: false }` membuat run antri.
+`process.yml` sengaja tanpa trigger `pull_request` dan tanpa `push` tanpa filter: upload
+asset release tidak memicu event apa pun, dan event yang dibuat `GITHUB_TOKEN` tidak
+memicu workflow lain. `concurrency: { group: repo-process, cancel-in-progress: false }`
+membuat run antri.
 
-`test.yml` adalah satu-satunya workflow yang boleh memakai `push`/`pull_request`
+`test.yml` adalah workflow lain yang boleh memakai `push`/`pull_request`
 (persetujuan eksplisit; terisolasi dari `process.yml`, `contents: read`, tanpa secret;
 lihat §15).
 
@@ -972,8 +976,9 @@ Prinsip:
   `bash tests/run.sh -v`.
 - `pull_request` dari fork aman: token read-only dan tanpa secret. **Jangan** beralih ke
   `pull_request_target` atau `workflow_run`; `test_invariants` akan gagal.
-- **Pengecualian Invarian 9:** `push`/`pull_request` hanya untuk `test.yml`. `process.yml`
-  tetap `workflow_dispatch` + `schedule` saja. Berkas baru di `.github/workflows/` akan membuat
+- **Pengecualian Invarian 9:** `test.yml` boleh memakai `push`/`pull_request`; `process.yml`
+  boleh memakai `push` hanya ke `main` dengan `paths: pkg-template/**`, plus
+  `workflow_dispatch` dan `schedule`. Berkas baru di `.github/workflows/` akan membuat
   `test_inv9_only_known_workflow_files` gagal sampai daftarnya diperbarui dengan sengaja.
 
 ### Menambah atau mengubah tes
