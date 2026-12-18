@@ -470,9 +470,11 @@ the single signer.
 
 ### Triggers
 
-- `push` to `main` with `paths: pkg-template/**` — template changes refresh
-  `json/<tag>/packages.json` through the `json` + `commit` jobs. The commit made by
-  `commit` only touches `json/**` and carries `[skip ci]`, so it cannot loop.
+- `push` to `main` (any path) — reconciles `json/<tag>/packages.json` with
+  `pkg-template/**`; `commit` only commits when the result differs. The `process`
+  job (signing) is skipped on `push`, so only `prepare`, `json` and `commit` run.
+  The commit made by `commit` only touches `json/**` and carries `[skip ci]`, so it
+  cannot loop.
 - `workflow_dispatch` with inputs `tags` (default `all`) and `yank` (default `""`) — called by
   `vdev/tools.sh -u` (tags) or `vdev/tools.sh -r` / `--yank` (tags + yank).
 - `schedule` (`23 */6 * * *`) as a safety net; a no-op when nothing needs processing.
@@ -970,8 +972,8 @@ Principles:
 - `pull_request` from forks is safe: a read-only token and no secrets. **Do not** switch to
   `pull_request_target` or `workflow_run`; `test_invariants` will fail.
 - **Invariant 9 exception:** `test.yml` may use `push`/`pull_request`; `process.yml` may
-  use `push` only to `main` with `paths: pkg-template/**`, plus `workflow_dispatch` and
-  `schedule`. A new file in `.github/workflows/` makes
+  use `push` to `main` (reconcile json; `process` job skipped on push), plus
+  `workflow_dispatch` and `schedule`. A new file in `.github/workflows/` makes
   `test_inv9_only_known_workflow_files` fail until the list is updated deliberately.
 
 ### Adding or changing tests

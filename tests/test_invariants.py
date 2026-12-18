@@ -152,9 +152,13 @@ class Invariants(T.TestCase):
     def test_inv9_process_yml_triggers_are_restricted(self):
         t = rd(".github", "workflows", "process.yml")
         self.assertEqual(T.on_events(t), {"push", "workflow_dispatch", "schedule"})
-        # push hanya untuk perubahan pkg-template di main (pemicu update json).
-        self.assertEqual(T.event_paths(t, "push"), ["pkg-template/**"])
+        # push ke main (tanpa filter path) hanya untuk rekonsiliasi json;
+        # job process (pemegang SIGN_KEY) wajib dilewati pada push.
+        self.assertEqual(T.event_paths(t, "push"), [])
         self.assertRegex(t, r"(?s)  push:\s*\n    branches:\s*\n      - main\n")
+        jobs = T.job_blocks(t)
+        self.assertIn("github.event_name != 'push'", jobs["process"])
+        self.assertIn("needs.process.result == 'skipped'", jobs["json"])
 
     def test_inv9_test_yml_is_isolated_and_readonly(self):
         t = rd(".github", "workflows", "test.yml")

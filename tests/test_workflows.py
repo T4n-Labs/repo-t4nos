@@ -89,11 +89,15 @@ class Workflows(T.TestCase):
         for j, level in want.items():
             self.assertRegex(jobs[j], r"(?m)^    permissions:\n      contents: %s\b" % level, j)
 
-    def test_process_yml_push_trigger_limited_to_pkg_template(self):
+    def test_process_yml_push_reconciles_json_without_process(self):
         t = wf("process.yml")
         self.assertEqual(T.on_events(t), {"push", "workflow_dispatch", "schedule"})
-        self.assertEqual(T.event_paths(t, "push"), ["pkg-template/**"])
+        self.assertEqual(T.event_paths(t, "push"), [])
         self.assertRegex(t, r"(?s)  push:\s*\n    branches:\s*\n      - main\n")
+        jobs = T.job_blocks(t)
+        self.assertIn("github.event_name != 'push'", jobs["process"])
+        self.assertIn("needs.process.result == 'skipped'", jobs["json"])
+        self.assertIn("needs.json.result == 'success'", jobs["commit"])
 
     def test_process_yml_checkout_credentials_policy(self):
         jobs = T.job_blocks(wf("process.yml"))

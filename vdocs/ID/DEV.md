@@ -474,9 +474,11 @@ satu-satunya penanda tangan.
 
 ### Trigger
 
-- `push` ke `main` dengan `paths: pkg-template/**` — perubahan template memperbarui
-  `json/<tag>/packages.json` lewat job `json` + `commit`. Commit dari `commit` hanya
-  menyentuh `json/**` dan memuat `[skip ci]`, jadi tidak bisa berulang.
+- `push` ke `main` (path apa pun) — merekonsiliasi `json/<tag>/packages.json`
+  dengan `pkg-template/**`; `commit` hanya meng-commit kalau hasilnya berbeda. Job
+  `process` (signing) dilewati saat `push`, jadi hanya `prepare`, `json` dan
+  `commit` yang jalan. Commit dari `commit` hanya menyentuh `json/**` dan memuat
+  `[skip ci]`, jadi tidak bisa berulang.
 - `workflow_dispatch` dengan input `tags` (default `all`) dan `yank` (default `""`) — dipanggil
   `vdev/tools.sh -u` (tags) atau `vdev/tools.sh -r` / `--yank` (tags + yank).
 - `schedule` (`23 */6 * * *`) sebagai cadangan; no-op kalau tidak ada yang perlu
@@ -977,8 +979,8 @@ Prinsip:
 - `pull_request` dari fork aman: token read-only dan tanpa secret. **Jangan** beralih ke
   `pull_request_target` atau `workflow_run`; `test_invariants` akan gagal.
 - **Pengecualian Invarian 9:** `test.yml` boleh memakai `push`/`pull_request`; `process.yml`
-  boleh memakai `push` hanya ke `main` dengan `paths: pkg-template/**`, plus
-  `workflow_dispatch` dan `schedule`. Berkas baru di `.github/workflows/` akan membuat
+  boleh memakai `push` ke `main` (rekonsiliasi json; job `process` dilewati saat push),
+  plus `workflow_dispatch` dan `schedule`. Berkas baru di `.github/workflows/` akan membuat
   `test_inv9_only_known_workflow_files` gagal sampai daftarnya diperbarui dengan sengaja.
 
 ### Menambah atau mengubah tes

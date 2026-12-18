@@ -1,13 +1,12 @@
 name: Process XBPS repositories
 
 on:
-  # Perubahan template memicu update json/** (commit hanya menyentuh json/**
-  # dan memuat [skip ci], jadi tidak berulang).
+  # Setiap push ke main merekonsiliasi json/** dengan pkg-template/**.
+  # Job process (signing) dilewati saat push; commit hanya menyentuh json/**
+  # dan memuat [skip ci], jadi tidak berulang.
   push:
     branches:
       - main
-    paths:
-      - 'pkg-template/**'
   workflow_dispatch:
     inputs:
       tags:
@@ -71,6 +70,7 @@ jobs:
   # 1. index + sign + prune. PEGANG SECRET, TIDAK BACA TEMPLATE.
   process:
     needs: prepare
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     environment: signing
     permissions:
@@ -109,7 +109,7 @@ jobs:
   # 2. packages.json. BACA TEMPLATE, TANPA SECRET.
   json:
     needs: [prepare, process]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.process.result == 'success' || needs.process.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read         # baca release/asset + checkout; membaca template, TANPA secret & tanpa tulis
@@ -161,7 +161,7 @@ jobs:
   # 3. commit json/** sekali saja
   commit:
     needs: [prepare, json]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.json.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write        # git push json/**
