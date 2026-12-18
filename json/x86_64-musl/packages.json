@@ -19,6 +19,533 @@
     "license": "custom:Proprietary"
   },
   {
+    "name": "cosmic-applets",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Applets for COSMIC Panel",
+    "homepage": "https://github.com/pop-os/cosmic-applets",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-applibrary",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Application launcher for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-app-library",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-bg",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC session service which applies backgrounds to displays",
+    "homepage": "https://github.com/pop-os/cosmic-bg",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "MPL-2.0"
+  },
+  {
+    "name": "cosmic-comp",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Compositor for the COSMIC desktop environment",
+    "homepage": "https://github.com/pop-os/cosmic-comp",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-desktop-full",
+    "version": "1.11.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Full Cosmic Desktop",
+    "homepage": "https://github.com/pop-os/cosmic-epoch",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only, MPL-2.0"
+  },
+  {
+    "name": "cosmic-desktop-minimal",
+    "version": "1.10.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Meta Package for COSMIC Desktop",
+    "homepage": "https://github.com/pop-os/cosmic-epoch",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only, MPL-2.0"
+  },
+  {
+    "name": "cosmic-edit",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Text editor for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-edit",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-files",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "File manager for the COSMIC desktop environment",
+    "homepage": "https://github.com/pop-os/cosmic-files",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-greeter",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC greeter for greetd",
+    "homepage": "https://github.com/pop-os/cosmic-greeter",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-icons",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "System76 Cosmic icon theme for Linux",
+    "homepage": "https://github.com/pop-os/cosmic-icons",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "CC-BY-SA-4.0"
+  },
+  {
+    "name": "cosmic-idle",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Idle daemon for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-idle",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-initial-setup",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Initial setup for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-initial-setup",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-launcher",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Layer Shell frontend for pop-launcher",
+    "homepage": "https://github.com/pop-os/cosmic-launcher",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-monitor",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "System monitor for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-monitor",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-notifications",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Layer Shell notifications daemon for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-notifications",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-osd",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "On-Screen Display daemon for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-osd",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-or-later"
+  },
+  {
+    "name": "cosmic-osk",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC On-Screen Keyboard",
+    "homepage": "https://github.com/pop-os/cosmic-osk",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-panel",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC applet for creating panels and docks",
+    "homepage": "https://github.com/pop-os/cosmic-panel",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-player",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Media player for the COSMIC desktop",
+    "homepage": "https://github.com/pop-os/cosmic-player",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-or-later"
+  },
+  {
+    "name": "cosmic-randr",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Library and utility for displaying and configuring Wayland outputs",
+    "homepage": "https://github.com/pop-os/cosmic-randr",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "MPL-2.0"
+  },
+  {
+    "name": "cosmic-screenshot",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Utility for capturing screenshots via XDG Desktop Portal",
+    "homepage": "https://github.com/pop-os/cosmic-screenshot",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-session",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Session manager for the COSMIC desktop environment",
+    "homepage": "https://github.com/pop-os/cosmic-session",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-settings",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Settings application for the COSMIC desktop environment",
+    "homepage": "https://github.com/pop-os/cosmic-settings",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-settings-daemon",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Settings daemon for the COSMIC desktop environment",
+    "homepage": "https://github.com/pop-os/cosmic-settings-daemon",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-or-later"
+  },
+  {
+    "name": "cosmic-sound-theme",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Sound theme for the COSMIC desktop environment",
+    "homepage": "https://github.com/pop-os/cosmic-sound-theme",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "CC-BY-SA-4.0"
+  },
+  {
+    "name": "cosmic-store",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Cosmic App Store",
+    "homepage": "https://github.com/pop-os/cosmic-store",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-term",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC terminal emulator",
+    "homepage": "https://github.com/pop-os/cosmic-term",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-tweaks",
+    "version": "0.2.7",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Tweaks for COSMIC",
+    "homepage": "https://github.com/cosmic-utils/cosmic-tweaks",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-viewer",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC Image Viewer",
+    "homepage": "https://github.com/pop-os/cosmic-viewer",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
+    "name": "cosmic-wallpapers",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Wallpapers for the COSMIC Desktop Environment",
+    "homepage": "https://github.com/pop-os/cosmic-wallpapers",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "CC-BY-SA-4.0"
+  },
+  {
+    "name": "cosmic-workspaces-epoch",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "COSMIC workspaces",
+    "homepage": "https://github.com/pop-os/cosmic-workspaces-epoch",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-only"
+  },
+  {
     "name": "letx",
     "version": "1.1.0",
     "revision": "1",
@@ -124,6 +651,23 @@
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "BSD-2-Clause"
+  },
+  {
+    "name": "xdg-desktop-portal-cosmic",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Backend implementation for xdg-desktop-portal for COSMIC",
+    "homepage": "https://github.com/pop-os/xdg-desktop-portal-cosmic",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-3.0-or-later"
   },
   {
     "name": "zvc",
