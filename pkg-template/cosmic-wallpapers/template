@@ -2,7 +2,7 @@
 pkgname=cosmic-wallpapers
 version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 short_desc="Wallpapers for the COSMIC Desktop Environment"
 maintainer="gh0st4n <darskevoid@gmail.com>"
 license="CC-BY-SA-4.0"

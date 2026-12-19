@@ -2,7 +2,7 @@
 pkgname=cosmic-icons
 version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 hostmakedepends="just"
 short_desc="System76 Cosmic icon theme for Linux"
 maintainer="gh0st4n <darskevoid@gmail.com>"

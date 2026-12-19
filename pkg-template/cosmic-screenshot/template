@@ -2,7 +2,7 @@
 pkgname=cosmic-screenshot
 version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 build_style=cargo
 hostmakedepends="just"
 short_desc="Utility for capturing screenshots via XDG Desktop Portal"

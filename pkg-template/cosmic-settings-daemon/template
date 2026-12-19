@@ -2,7 +2,7 @@
 pkgname=cosmic-settings-daemon
 version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 build_style=cargo
 hostmakedepends="pkg-config clang"
 makedepends="eudev-libudev-devel libinput-devel geoclue2-devel libxkbcommon-devel openssl-devel pipewire-devel"

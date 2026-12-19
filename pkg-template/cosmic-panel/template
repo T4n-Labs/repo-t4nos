@@ -2,7 +2,7 @@
 pkgname=cosmic-panel
 version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 build_style=cargo
 make_install_args="--path cosmic-panel-bin"
 hostmakedepends="pkg-config"

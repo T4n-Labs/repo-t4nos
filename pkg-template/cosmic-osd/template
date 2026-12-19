@@ -2,7 +2,7 @@
 pkgname=cosmic-osd
 version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 build_style=cargo
 hostmakedepends="pkg-config"
 makedepends="libxkbcommon-devel pulseaudio-devel eudev-libudev-devel libinput-devel"

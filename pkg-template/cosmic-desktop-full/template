@@ -1,8 +1,8 @@
 # Template file for 'cosmic-desktop-full'
 pkgname=cosmic-desktop-full
-version=1.11.0
+version=1.12.0
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 metapackage="yes"
 depends="bluez cosmic-applets cosmic-applibrary cosmic-bg cosmic-comp cosmic-edit
  cosmic-files cosmic-icons cosmic-idle cosmic-launcher cosmic-monitor

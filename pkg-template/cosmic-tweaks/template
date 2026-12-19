@@ -2,7 +2,7 @@
 pkgname=cosmic-tweaks
 version=0.2.7
 revision=1
-archs="x86_64*"
+archs="x86_64* aarch64*"
 hostmakedepends="pkg-config cargo just"
 makedepends="libxkbcommon-devel openssl-devel"
 depends="libssl3 libxkbcommon"
