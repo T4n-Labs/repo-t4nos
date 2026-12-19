@@ -41,7 +41,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -58,7 +60,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -75,7 +79,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -92,7 +98,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -104,12 +112,14 @@
   },
   {
     "name": "cosmic-desktop-full",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -121,12 +131,14 @@
   },
   {
     "name": "cosmic-desktop-minimal",
-    "version": "1.10.0",
+    "version": "1.12.0",
     "revision": "1",
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -143,7 +155,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -160,7 +174,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -177,7 +193,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -194,7 +212,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -211,7 +231,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -228,7 +250,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -245,7 +269,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -262,7 +288,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -279,7 +307,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -296,7 +326,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -313,7 +345,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -330,7 +364,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -347,7 +383,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -364,7 +402,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -381,7 +421,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -398,7 +440,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -415,7 +459,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -432,7 +478,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -449,7 +497,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -466,7 +516,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -483,7 +535,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -500,7 +554,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -517,7 +573,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -534,7 +592,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -551,7 +611,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
@@ -708,7 +770,9 @@
     "arch": "x86_64",
     "archs": [
       "x86_64",
-      "x86_64-musl"
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": null,
     "category": "template",
