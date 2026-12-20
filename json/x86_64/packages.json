@@ -5,7 +5,10 @@
     "revision": "1",
     "arch": "x86_64",
     "archs": [
-      "x86_64"
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": 36337,
     "category": "xbps",
@@ -645,7 +648,10 @@
     "revision": "1",
     "arch": "x86_64",
     "archs": [
-      "x86_64"
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": 1343,
     "category": "xbps",
@@ -718,7 +724,10 @@
     "revision": "1",
     "arch": "x86_64",
     "archs": [
-      "x86_64"
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
     ],
     "size": 3616601,
     "category": "xbps",

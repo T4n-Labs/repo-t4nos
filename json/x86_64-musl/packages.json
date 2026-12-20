@@ -1,5 +1,24 @@
 [
   {
+    "name": "blocaled",
+    "version": "0.7",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Standalone implementation of the localed D-Bus service",
+    "homepage": "https://github.com/lfs-book/blocaled",
+    "maintainer": "gh0st4n <darsekvoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-2.0-or-later"
+  },
+  {
     "name": "burpsuite",
     "version": "2026.10.1",
     "revision": "1",
@@ -608,6 +627,25 @@
     "license": "GPL-3.0-only"
   },
   {
+    "name": "default-cursors",
+    "version": "1",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Default cursor set",
+    "homepage": "https://www.voidlinux.org",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "CC0-1.0"
+  },
+  {
     "name": "letx",
     "version": "1.1.0",
     "revision": "1",
@@ -630,6 +668,25 @@
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
     "license": "GPL-3.0"
+  },
+  {
+    "name": "pop-launcher",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64-musl",
+    "archs": [
+      "x86_64",
+      "x86_64-musl",
+      "aarch64",
+      "aarch64-musl"
+    ],
+    "size": null,
+    "category": "template",
+    "desc": "Modular IPC-based desktop launcher service",
+    "homepage": "https://github.com/pop-os/launcher",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "MPL-2.0, GPL-3.0-only"
   },
   {
     "name": "powershell",
