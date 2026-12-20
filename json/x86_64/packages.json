@@ -479,8 +479,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 19035717,
+    "category": "xbps",
     "desc": "Settings application for the COSMIC desktop environment",
     "homepage": "https://github.com/pop-os/cosmic-settings",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
