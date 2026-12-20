@@ -1,5 +1,21 @@
 [
   {
+    "name": "blocaled",
+    "version": "0.7",
+    "revision": "1",
+    "arch": "x86_64",
+    "archs": [
+      "x86_64"
+    ],
+    "size": 36337,
+    "category": "xbps",
+    "desc": "Standalone implementation of the localed D-Bus service",
+    "homepage": "https://github.com/lfs-book/blocaled",
+    "maintainer": "gh0st4n <darsekvoid@gmail.com>",
+    "distributor": "",
+    "license": "GPL-2.0-or-later"
+  },
+  {
     "name": "burpsuite",
     "version": "2026.10.1",
     "revision": "1",
@@ -45,8 +61,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 18642868,
+    "category": "xbps",
     "desc": "Applets for COSMIC Panel",
     "homepage": "https://github.com/pop-os/cosmic-applets",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -64,8 +80,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 11783666,
+    "category": "xbps",
     "desc": "Application launcher for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-app-library",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -83,8 +99,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 2965356,
+    "category": "xbps",
     "desc": "COSMIC session service which applies backgrounds to displays",
     "homepage": "https://github.com/pop-os/cosmic-bg",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -102,8 +118,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 10747609,
+    "category": "xbps",
     "desc": "Compositor for the COSMIC desktop environment",
     "homepage": "https://github.com/pop-os/cosmic-comp",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -121,8 +137,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 1786,
+    "category": "xbps",
     "desc": "Full Cosmic Desktop",
     "homepage": "https://github.com/pop-os/cosmic-epoch",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -140,8 +156,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 750,
+    "category": "xbps",
     "desc": "Meta Package for COSMIC Desktop",
     "homepage": "https://github.com/pop-os/cosmic-epoch",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -159,8 +175,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 15210443,
+    "category": "xbps",
     "desc": "Text editor for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-edit",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -178,8 +194,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 33122406,
+    "category": "xbps",
     "desc": "File manager for the COSMIC desktop environment",
     "homepage": "https://github.com/pop-os/cosmic-files",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -197,8 +213,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 18733376,
+    "category": "xbps",
     "desc": "COSMIC greeter for greetd",
     "homepage": "https://github.com/pop-os/cosmic-greeter",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -216,8 +232,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 268589,
+    "category": "xbps",
     "desc": "System76 Cosmic icon theme for Linux",
     "homepage": "https://github.com/pop-os/cosmic-icons",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -235,8 +251,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 1771418,
+    "category": "xbps",
     "desc": "Idle daemon for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-idle",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -254,8 +270,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 18348016,
+    "category": "xbps",
     "desc": "Initial setup for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-initial-setup",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -273,8 +289,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 11388523,
+    "category": "xbps",
     "desc": "Layer Shell frontend for pop-launcher",
     "homepage": "https://github.com/pop-os/cosmic-launcher",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -292,8 +308,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 10317675,
+    "category": "xbps",
     "desc": "System monitor for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-monitor",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -311,8 +327,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 7467797,
+    "category": "xbps",
     "desc": "Layer Shell notifications daemon for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-notifications",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -330,8 +346,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 7767531,
+    "category": "xbps",
     "desc": "On-Screen Display daemon for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-osd",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -349,8 +365,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 9954353,
+    "category": "xbps",
     "desc": "COSMIC On-Screen Keyboard",
     "homepage": "https://github.com/pop-os/cosmic-osk",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -368,8 +384,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 6420768,
+    "category": "xbps",
     "desc": "COSMIC applet for creating panels and docks",
     "homepage": "https://github.com/pop-os/cosmic-panel",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -387,8 +403,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 13320015,
+    "category": "xbps",
     "desc": "Media player for the COSMIC desktop",
     "homepage": "https://github.com/pop-os/cosmic-player",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -406,8 +422,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 709797,
+    "category": "xbps",
     "desc": "Library and utility for displaying and configuring Wayland outputs",
     "homepage": "https://github.com/pop-os/cosmic-randr",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -425,8 +441,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 1254164,
+    "category": "xbps",
     "desc": "Utility for capturing screenshots via XDG Desktop Portal",
     "homepage": "https://github.com/pop-os/cosmic-screenshot",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -444,8 +460,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 1930902,
+    "category": "xbps",
     "desc": "Session manager for the COSMIC desktop environment",
     "homepage": "https://github.com/pop-os/cosmic-session",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -482,8 +498,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 2974076,
+    "category": "xbps",
     "desc": "Settings daemon for the COSMIC desktop environment",
     "homepage": "https://github.com/pop-os/cosmic-settings-daemon",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -501,8 +517,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 218393,
+    "category": "xbps",
     "desc": "Sound theme for the COSMIC desktop environment",
     "homepage": "https://github.com/pop-os/cosmic-sound-theme",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -520,8 +536,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 15105535,
+    "category": "xbps",
     "desc": "Cosmic App Store",
     "homepage": "https://github.com/pop-os/cosmic-store",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -539,8 +555,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 14163560,
+    "category": "xbps",
     "desc": "COSMIC terminal emulator",
     "homepage": "https://github.com/pop-os/cosmic-term",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -558,8 +574,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 14144211,
+    "category": "xbps",
     "desc": "Tweaks for COSMIC",
     "homepage": "https://github.com/cosmic-utils/cosmic-tweaks",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -577,8 +593,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 15297670,
+    "category": "xbps",
     "desc": "COSMIC Image Viewer",
     "homepage": "https://github.com/pop-os/cosmic-viewer",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -596,8 +612,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 17242018,
+    "category": "xbps",
     "desc": "Wallpapers for the COSMIC Desktop Environment",
     "homepage": "https://github.com/pop-os/cosmic-wallpapers",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
@@ -615,13 +631,29 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 10147143,
+    "category": "xbps",
     "desc": "COSMIC workspaces",
     "homepage": "https://github.com/pop-os/cosmic-workspaces-epoch",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
     "license": "GPL-3.0-only"
+  },
+  {
+    "name": "default-cursors",
+    "version": "1",
+    "revision": "1",
+    "arch": "x86_64",
+    "archs": [
+      "x86_64"
+    ],
+    "size": 1343,
+    "category": "xbps",
+    "desc": "Default cursor set",
+    "homepage": "https://www.voidlinux.org",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "CC0-1.0"
   },
   {
     "name": "letx",
@@ -679,6 +711,22 @@
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n <darskevoid@gmail.com>",
     "license": "custom:Proprietary"
+  },
+  {
+    "name": "pop-launcher",
+    "version": "1.12.0",
+    "revision": "1",
+    "arch": "x86_64",
+    "archs": [
+      "x86_64"
+    ],
+    "size": 3616601,
+    "category": "xbps",
+    "desc": "Modular IPC-based desktop launcher service",
+    "homepage": "https://github.com/pop-os/launcher",
+    "maintainer": "gh0st4n <darskevoid@gmail.com>",
+    "distributor": "",
+    "license": "MPL-2.0, GPL-3.0-only"
   },
   {
     "name": "powershell",
@@ -774,8 +822,8 @@
       "aarch64",
       "aarch64-musl"
     ],
-    "size": null,
-    "category": "template",
+    "size": 15180898,
+    "category": "xbps",
     "desc": "Backend implementation for xdg-desktop-portal for COSMIC",
     "homepage": "https://github.com/pop-os/xdg-desktop-portal-cosmic",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
