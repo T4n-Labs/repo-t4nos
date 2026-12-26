@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import t4n_testlib as T  # noqa: E402
 
 KEYS = {"name", "version", "revision", "arch", "archs", "size", "category", "desc", "homepage",
-        "maintainer", "distributor", "license"}
+        "maintainer", "distributor", "license", "depends", "makedepends", "hostmakedepends"}
 
 
 class GenJson(T.TestCase):
@@ -121,12 +121,43 @@ class GenJson(T.TestCase):
         _, d, _ = self.gen()
         self.assertEqual((d["p"]["desc"], d["p"]["homepage"]), ("dari template", "th"))
 
+    # ── dependensi ──
+    def test_dependency_fields_parsed_from_template(self):
+        self.tpl("d", 'pkgname=d\nversion=1\n'
+                      'depends="foo bar>=1.0"\n'
+                      'makedepends="pkg-config glib-devel"\n'
+                      'hostmakedepends="just"\n')
+        _, d, _ = self.gen()
+        self.assertEqual(d["d"]["depends"], ["foo", "bar>=1.0"])
+        self.assertEqual(d["d"]["makedepends"], ["pkg-config", "glib-devel"])
+        self.assertEqual(d["d"]["hostmakedepends"], ["just"])
+
+    def test_dependency_multiline_comments_and_empty(self):
+        self.tpl("m", 'pkgname=m\nversion=1\n'
+                      'depends="a b\n c d\n e"\n'
+                      'makedepends="x y" # komentar\n'
+                      'hostmakedepends=""\n')
+        _, d, _ = self.gen()
+        self.assertEqual(d["m"]["depends"], ["a", "b", "c", "d", "e"])
+        self.assertEqual(d["m"]["makedepends"], ["x", "y"])
+        self.assertEqual(d["m"]["hostmakedepends"], [])
+
+    def test_dependency_missing_fields_are_empty_lists(self):
+        self.tpl("n", 'pkgname=n\nversion=1\n')
+        _, d, _ = self.gen()
+        self.assertEqual(d["n"]["depends"], [])
+        self.assertEqual(d["n"]["makedepends"], [])
+        self.assertEqual(d["n"]["hostmakedepends"], [])
+
     def test_subpackage_without_template_falls_back_to_tag(self):
-        self.tpl("p", 'pkgname=p\nversion=1\nshort_desc="x"\n')
+        self.tpl("p", 'pkgname=p\nversion=1\nshort_desc="x"\ndepends="foo"\n')
         self.index({"p-devel": {"pkgver": "p-devel-1_1", "architecture": "x86_64"}})
         _, d, _ = self.gen("x86_64")
         self.assertEqual(d["p-devel"]["archs"], ["x86_64"])
         self.assertEqual(d["p-devel"]["distributor"], "")
+        self.assertEqual(d["p-devel"]["depends"], [])
+        self.assertEqual(d["p-devel"]["makedepends"], [])
+        self.assertEqual(d["p-devel"]["hostmakedepends"], [])
         self.assertEqual(d["p"]["category"], "template")
 
     def test_template_not_duplicated_when_binary_exists(self):

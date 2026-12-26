@@ -51,6 +51,19 @@ FIELD_CASES = [
 KEYS = ("homepage", "short_desc", "maintainer", "license", "distributor")
 JSON_FIELD = {"homepage": "homepage", "short_desc": "desc", "maintainer": "maintainer",
               "license": "license", "distributor": "distributor", "version": "version"}
+DEP_KEYS = ("depends", "makedepends", "hostmakedepends")
+# (nilai mentah setelah `KEY=`, token harapan) — token dipisah spasi; kutip boleh
+# bersambung ke baris berikutnya.
+DEP_CASES = [
+    ('"a b c"', ["a", "b", "c"]),
+    ('a  b\tc', ["a", "b", "c"]),
+    ('', []),
+    ('""', []),
+    ('"foo>=1.0 bar-2_1"', ["foo>=1.0", "bar-2_1"]),
+    ('"a b" # komentar', ["a", "b"]),
+    ('"a b\n c d\n e"', ["a", "b", "c", "d", "e"]),
+    ('"a b\n c d"', ["a", "b", "c", "d"]),
+]
 
 # (teks template, {key: nilai harapan}) — pemilihan baris (first-match, indentasi, awalan, komentar)
 SELECT_CASES = [
@@ -141,7 +154,12 @@ class ParserParity(T.TestCase):
             T.write(os.path.join(tpl, "s%02d" % i, "template"), text % ("s%02d" % i), newline="")
         for i, (raw, _) in enumerate(ARCHS_CASES):
             T.write(os.path.join(tpl, "a%02d" % i, "template"), "pkgname=a%02d\narchs=%s\n" % (i, raw))
-        cls.bash = bash_fields(cls.root, KEYS + ("version",))
+        for i, (raw, _) in enumerate(DEP_CASES):
+            body = "pkgname=d%02d\nversion=1\n" % i + "".join("%s=%s\n" % (k, raw) for k in DEP_KEYS)
+            T.write(os.path.join(tpl, "d%02d" % i, "template"), body, newline="")
+        T.write(os.path.join(tpl, "dunclosed", "template"),
+                'pkgname=dunclosed\nversion=1\ndepends="a b\nshort_desc="x"\nmakedepends="c"\n', newline="")
+        cls.bash = bash_fields(cls.root, KEYS + ("version",) + DEP_KEYS)
         cls.archs_bash = bash_archs(cls.root)
         cls.py = py_entries(cls.root, ALL)          # untuk archs (union semua tag)
         cls.py_x = py_entries(cls.root, ["x86_64"])  # untuk field (archs default = semua tag)
@@ -160,6 +178,29 @@ class ParserParity(T.TestCase):
             n = "f%02d" % i
             for k in KEYS:
                 self.assertEqual(self.bash[n][k], self.py_x[n][JSON_FIELD[k]], "%s.%s" % (n, k))
+
+    # ── dependensi (split spasi, multi-baris) ──
+    def test_dependency_literal_expectations_bash_and_python(self):
+        for i, (raw, exp) in enumerate(DEP_CASES):
+            n = "d%02d" % i
+            for k in DEP_KEYS:
+                with self.subTest(case=raw, key=k):
+                    self.assertEqual(self.bash[n][k].split(), exp, "bash/awk")
+                    self.assertEqual(self.py_x[n][k], exp, "python")
+
+    def test_dependency_parity_bash_equals_python(self):
+        for i in range(len(DEP_CASES)):
+            n = "d%02d" % i
+            for k in DEP_KEYS:
+                self.assertEqual(self.bash[n][k].split(), self.py_x[n][k], "%s.%s" % (n, k))
+
+    def test_multiline_quote_stops_at_next_assignment(self):
+        e = self.py_x["dunclosed"]
+        self.assertEqual(e["depends"], ['"a', "b"], "kutip belum tertutup: dibiarkan apa adanya")
+        self.assertEqual(e["desc"], "x")
+        self.assertEqual(e["makedepends"], ["c"])
+        self.assertEqual(self.bash["dunclosed"]["depends"].split(), ['"a', "b"])
+        self.assertEqual(self.bash["dunclosed"]["short_desc"], "x")
 
     # ── pemilihan baris ──
     def test_select_cases(self):
@@ -225,7 +266,7 @@ class ParserParity(T.TestCase):
         src = os.path.join(T.REPO, "pkg-template")
         for d in sorted(os.listdir(src)):
             T.write(os.path.join(root, "pkg-template", d, "template"), T.read(os.path.join(src, d, "template")))
-        bf = bash_fields(root, KEYS + ("version",))
+        bf = bash_fields(root, KEYS + ("version",) + DEP_KEYS)
         ba = bash_archs(root)
         py = {t: py_entries(root, [t]) for t in ALL}
         self.assertTrue(bf, "tidak ada template di repo")
@@ -236,6 +277,8 @@ class ParserParity(T.TestCase):
                 e = py["x86_64"].get(n) or py["x86_64-musl"].get(n) or next(py[t][n] for t in ALL if n in py[t])
                 for k in KEYS + ("version",):
                     self.assertEqual(bf[n][k], e[JSON_FIELD[k]], k)
+                for k in DEP_KEYS:
+                    self.assertEqual(bf[n][k].split(), e[k], k)
                 self.assertEqual(ba[n], e["archs"])
 
     def test_subpackages_pkgname_substitution(self):

@@ -13,7 +13,7 @@ R = T.REPO
 DOCS = ["README.md", "README.ID.md", "vdocs/EN/USER.md", "vdocs/ID/USER.md", "vdocs/EN/DEV.md", "vdocs/ID/DEV.md"]
 PAIRS = [("vdocs/ID/DEV.md", "vdocs/EN/DEV.md"), ("vdocs/ID/USER.md", "vdocs/EN/USER.md")]
 SCHEMA_KEYS = ["name", "version", "arch", "archs", "size", "category", "desc", "homepage",
-               "maintainer", "distributor", "license"]
+               "maintainer", "distributor", "license", "depends", "makedepends", "hostmakedepends"]
 
 
 def rd(p):

@@ -142,7 +142,10 @@ identik**; ubah keduanya sekaligus:
 - Field: baris pertama yang cocok `^[ \t]*KEY=`. `#` memulai komentar hanya di
   luar kutip **dan** di awal nilai / setelah spasi-tab (`"https://x/#a"` dan
   `"A # B"` aman). Backslash meloloskan karakter berikutnya (kecuali dalam
-  kutip tunggal). Lalu trim spasi/tab/CR dan buang **satu** pasang kutip pembungkus.
+  kutip tunggal). Jika kutip masih terbuka di akhir baris, nilai bersambung ke
+  baris berikutnya (digabung dengan spasi) sampai kutip tertutup atau baris
+  berikutnya adalah assignment `KEY=` lain. Lalu trim spasi/tab/CR dan buang
+  **satu** pasang kutip pembungkus.
 - `archs`: koma = spasi; kosong atau `noarch` (saja) = semua tag; token `all` = `*`;
   token berawalan satu atau lebih `~` = negasi; pola glob (`*`, `?`, `[..]`) tidak
   pernah di-glob terhadap isi direktori kerja; tanpa token positif = semua tag.
@@ -596,7 +599,18 @@ di dalam repodata; field yang tidak ada di sana diambil dari template.
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
     "maintainer": "gh0st4n<darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "BSD-2-Clause"
+    "license": "BSD-2-Clause",
+    "depends": [
+      "json-c",
+      "curl>=7.0"
+    ],
+    "makedepends": [
+      "cmake",
+      "meson"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   }
 ]
 ```
@@ -613,6 +627,7 @@ di dalam repodata; field yang tidak ada di sana diambil dari template.
 | `desc` | `short_desc` (repodata, cadangan template) |
 | `homepage`, `maintainer`, `license` | repodata, cadangan template |
 | `distributor` | hanya dari template |
+| `depends`, `makedepends`, `hostmakedepends` | hanya dari template; token dipisah spasi sebagai array string; `[]` bila tidak ada |
 
 JSON **tidak** memuat `filename`, `url`, atau `status`; URL unduhan dibentuk klien dari
 `<BASE>/<tag>/<pkgver>.<arch>.xbps`.

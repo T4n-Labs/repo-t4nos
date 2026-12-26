@@ -3,6 +3,9 @@
 #
 # KONTRAK PARSER — harus identik dengan .github/workflows/gen-json.py:
 #   field  : baris pertama yang cocok ^[ \t]*KEY= ; nilai = sisa baris.
+#            Bila kutip belum ditutup di akhir baris, nilai bersambung ke baris
+#            berikutnya (dipisah spasi) sampai kutip tertutup atau baris berikut
+#            adalah assignment KEY= lain.
 #            '#' memulai komentar HANYA di luar kutip dan di awal nilai / setelah
 #            spasi atau tab (seperti shell; "https://x/#a" dan "A # B" aman).
 #            Backslash meloloskan karakter berikutnya (kecuali dalam kutip tunggal).
@@ -15,6 +18,18 @@ tpl_field(){
     [ -f "$1" ] || return 0
     awk -v key="$2" '
     BEGIN { sq = "\047"; dq = "\042" }
+    function quote_open(s,   i, n, c, q, prev) {
+        n = length(s); q = ""; prev = " "; i = 1
+        while (i <= n) {
+            c = substr(s, i, 1)
+            if (c == "\\" && q != sq && i < n) { prev = substr(s, i + 1, 1); i += 2; continue }
+            if (q != "") { if (c == q) q = ""; prev = c; i++; continue }
+            if (c == sq || c == dq) { q = c; prev = c; i++; continue }
+            if (c == "#" && (prev == " " || prev == "\t")) break
+            prev = c; i++
+        }
+        return (q != "")
+    }
     function clean(s,   i, n, c, q, prev, out, f, l) {
         n = length(s); q = ""; prev = " "; out = ""; i = 1
         while (i <= n) {
@@ -36,8 +51,18 @@ tpl_field(){
         return out
     }
     {
-        if (match($0, "^[ \t]*" key "=")) { print clean(substr($0, RLENGTH + 1)); exit }
-    }' "$1"
+        if (!active) {
+            if (match($0, "^[ \t]*" key "=")) {
+                val = substr($0, RLENGTH + 1); active = 1
+                if (!quote_open(val)) { print clean(val); done = 1; exit }
+            }
+            next
+        }
+        if ($0 ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*=/) { print clean(val); done = 1; exit }
+        val = val " " $0
+        if (!quote_open(val)) { print clean(val); done = 1; exit }
+    }
+    END { if (active && !done) print clean(val) }' "$1"
 }
 
 tpl_subpkgs(){

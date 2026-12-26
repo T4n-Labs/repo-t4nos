@@ -141,7 +141,10 @@ architectures. See §14.
 - Field: the first line matching `^[ \t]*KEY=`. `#` starts a comment only outside
   quotes **and** at the start of the value / after a space or tab (`"https://x/#a"`
   and `"A # B"` are safe). Backslash escapes the next character (except inside single
-  quotes). Then trim space/tab/CR and strip **one** wrapping pair of quotes.
+  quotes). If a quote is still open at the end of the line, the value continues on
+  the next line(s), joined with a space, until the quote closes or the next line is
+  another `KEY=` assignment. Then trim space/tab/CR and strip **one** wrapping pair
+  of quotes.
 - `archs`: comma = space; empty or `noarch` (alone) = all tags; token `all` = `*`;
   a token with one or more leading `~` = negation; glob patterns (`*`, `?`, `[..]`)
   are never globbed against the working directory; no positive token = all tags.
@@ -590,7 +593,18 @@ inside the repodata; fields absent there are taken from the template.
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
     "maintainer": "gh0st4n<darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "BSD-2-Clause"
+    "license": "BSD-2-Clause",
+    "depends": [
+      "json-c",
+      "curl>=7.0"
+    ],
+    "makedepends": [
+      "cmake",
+      "meson"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   }
 ]
 ```
@@ -607,6 +621,7 @@ inside the repodata; fields absent there are taken from the template.
 | `desc` | `short_desc` (repodata, fallback template) |
 | `homepage`, `maintainer`, `license` | repodata, fallback template |
 | `distributor` | template only |
+| `depends`, `makedepends`, `hostmakedepends` | template only; whitespace-separated tokens as a string array; `[]` when absent |
 
 The JSON does **not** contain `filename`, `url` or `status`; clients build the download
 URL from `<BASE>/<tag>/<pkgver>.<arch>.xbps`.

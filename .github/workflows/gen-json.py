@@ -34,9 +34,47 @@ def clean(s):
     return v
 
 
+def quote_open(s):
+    """True bila scan berakhir di dalam kutip yang belum ditutup (komentar diabaikan)."""
+    q, prev, i, n = "", " ", 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == "\\" and q != SQ and i + 1 < n:
+            prev = s[i + 1]; i += 2; continue
+        if q:
+            if c == q:
+                q = ""
+            prev = c; i += 1; continue
+        if c in (SQ, DQ):
+            q = c; prev = c; i += 1; continue
+        if c == "#" and prev in (" ", "\t"):
+            break
+        prev = c; i += 1
+    return bool(q)
+
+
 def field(text, key):
     m = re.search(r"^[ \t]*" + re.escape(key) + r"=(.*)$", text, re.M)
-    return clean(m.group(1)) if m else ""
+    if not m:
+        return ""
+    val = m.group(1)
+    if quote_open(val):
+        pos = m.end()
+        while pos < len(text):
+            nl = text.find("\n", pos + 1)
+            line = text[pos + 1:nl if nl != -1 else len(text)]
+            if re.match(r"^[ \t]*[A-Za-z_][A-Za-z0-9_]*=", line):
+                break
+            val = val + " " + line
+            if not quote_open(val):
+                break
+            pos = nl if nl != -1 else len(text)
+    return clean(val)
+
+
+def dep_list(value):
+    """Token dependensi dipisah spasi (array JSON, kosong bila tidak ada)."""
+    return value.split()
 
 
 def expand(archs):
@@ -97,6 +135,9 @@ if TPL.is_dir():
             "maintainer": field(t, "maintainer"),
             "distributor": field(t, "distributor"),
             "license": field(t, "license"),
+            "depends": dep_list(field(t, "depends")),
+            "makedepends": dep_list(field(t, "makedepends")),
+            "hostmakedepends": dep_list(field(t, "hostmakedepends")),
         }
 
 assets = []
@@ -143,6 +184,9 @@ for pr in props:
         "maintainer": pr.get("maintainer") or tpl.get("maintainer", ""),
         "distributor": tpl.get("distributor", ""),
         "license": pr.get("license") or tpl.get("license", ""),
+        "depends": tpl.get("depends", []),
+        "makedepends": tpl.get("makedepends", []),
+        "hostmakedepends": tpl.get("hostmakedepends", []),
     })
     seen.add(name)
 
@@ -169,6 +213,8 @@ for name, t in templates.items():
         "desc": t["description"],
         "homepage": t["homepage"], "maintainer": t["maintainer"],
         "distributor": t["distributor"], "license": t["license"],
+        "depends": t["depends"], "makedepends": t["makedepends"],
+        "hostmakedepends": t["hostmakedepends"],
     })
 
 out.sort(key=lambda e: e["name"])

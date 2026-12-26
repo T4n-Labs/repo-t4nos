@@ -203,7 +203,8 @@ Skema `json/<tag>/packages.json` minimal memuat:
 
 ```text
 name, version, revision, arch, archs, size, category,
-desc, homepage, maintainer, distributor, license
+desc, homepage, maintainer, distributor, license,
+depends, makedepends, hostmakedepends
 ```
 
 `category` bernilai `xbps` untuk biner yang ada di tag, atau `template` untuk
