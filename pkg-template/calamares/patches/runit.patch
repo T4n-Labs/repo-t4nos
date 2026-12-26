@@ -208,7 +208,7 @@ index 000000000..34b40c85a
 +svDir: /etc/sv
 +
 +# runsvDir: holds the service directory location
-+runsvDir: /var/service
++runsvDir: /etc/runit/runsvdir/default
 +
 +# services: a list of entries to **enable**
 +# disable: a list of entries to **disable**
