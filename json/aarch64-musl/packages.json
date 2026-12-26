@@ -16,7 +16,21 @@
     "homepage": "https://github.com/lfs-book/blocaled",
     "maintainer": "gh0st4n <darsekvoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-2.0-or-later"
+    "license": "GPL-2.0-or-later",
+    "depends": [],
+    "makedepends": [
+      "glib-devel",
+      "dbus-devel",
+      "polkit-devel",
+      "libdaemon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "glib-devel",
+      "autoconf",
+      "automake",
+      "libtool"
+    ]
   },
   {
     "name": "burpsuite",
@@ -35,7 +49,14 @@
     "homepage": "https://portswigger.net/burp",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "custom:Proprietary"
+    "license": "custom:Proprietary",
+    "depends": [
+      "openjdk21"
+    ],
+    "makedepends": [],
+    "hostmakedepends": [
+      "curl"
+    ]
   },
   {
     "name": "cosmic-applets",
@@ -54,7 +75,19 @@
     "homepage": "https://github.com/pop-os/cosmic-applets",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "eudev-libudev-devel",
+      "dbus-devel",
+      "pulseaudio-devel",
+      "libinput-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-applibrary",
@@ -73,7 +106,15 @@
     "homepage": "https://github.com/pop-os/cosmic-app-library",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-bg",
@@ -92,7 +133,16 @@
     "homepage": "https://github.com/pop-os/cosmic-bg",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "MPL-2.0"
+    "license": "MPL-2.0",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libdav1d-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-comp",
@@ -111,7 +161,22 @@
     "homepage": "https://github.com/pop-os/cosmic-comp",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "eudev-libudev-devel",
+      "libseat-devel",
+      "libxkbcommon-devel",
+      "libinput-devel",
+      "pixman-devel",
+      "libgbm-devel",
+      "libdisplay-info-devel"
+    ],
+    "hostmakedepends": [
+      "just",
+      "pkg-config",
+      "rust-std"
+    ]
   },
   {
     "name": "cosmic-desktop-full",
@@ -130,7 +195,53 @@
     "homepage": "https://github.com/pop-os/cosmic-epoch",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only, MPL-2.0"
+    "license": "GPL-3.0-only, MPL-2.0",
+    "depends": [
+      "bluez",
+      "cosmic-applets",
+      "cosmic-applibrary",
+      "cosmic-bg",
+      "cosmic-comp",
+      "cosmic-edit",
+      "cosmic-files",
+      "cosmic-icons",
+      "cosmic-idle",
+      "cosmic-launcher",
+      "cosmic-monitor",
+      "cosmic-notifications",
+      "cosmic-osd",
+      "cosmic-panel",
+      "cosmic-player",
+      "cosmic-randr",
+      "cosmic-screenshot",
+      "cosmic-session",
+      "cosmic-settings",
+      "cosmic-settings-daemon",
+      "cosmic-term",
+      "cosmic-wallpapers",
+      "cosmic-workspaces-epoch",
+      "dbus",
+      "dejavu-fonts-ttf",
+      "elogind",
+      "fontconfig",
+      "freetype",
+      "gsettings-desktop-schemas",
+      "gstreamer1-pipewire",
+      "liberation-fonts-ttf",
+      "libglvnd",
+      "libspa-bluetooth",
+      "mesa-dri",
+      "noto-fonts-emoji",
+      "noto-fonts-ttf",
+      "pipewire",
+      "wayland",
+      "wireplumber",
+      "xdg-desktop-portal-cosmic",
+      "xdg-user-dirs",
+      "xorg-server-xwayland"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "cosmic-desktop-minimal",
@@ -149,7 +260,40 @@
     "homepage": "https://github.com/pop-os/cosmic-epoch",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only, MPL-2.0"
+    "license": "GPL-3.0-only, MPL-2.0",
+    "depends": [
+      "cosmic-applets",
+      "cosmic-applibrary",
+      "cosmic-bg",
+      "cosmic-comp",
+      "cosmic-edit",
+      "cosmic-files",
+      "cosmic-icons",
+      "cosmic-idle",
+      "cosmic-launcher",
+      "cosmic-notifications",
+      "cosmic-osd",
+      "cosmic-panel",
+      "cosmic-player",
+      "cosmic-randr",
+      "cosmic-screenshot",
+      "cosmic-session",
+      "cosmic-settings",
+      "cosmic-settings-daemon",
+      "cosmic-term",
+      "cosmic-wallpapers",
+      "cosmic-workspaces-epoch",
+      "dbus",
+      "elogind",
+      "freetype",
+      "fontconfig",
+      "gsettings-desktop-schemas",
+      "mesa-dri",
+      "wayland",
+      "xdg-desktop-portal-cosmic"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "cosmic-edit",
@@ -168,7 +312,18 @@
     "homepage": "https://github.com/pop-os/cosmic-edit",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "oniguruma-devel",
+      "libzstd-devel",
+      "glib-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-files",
@@ -187,7 +342,20 @@
     "homepage": "https://github.com/pop-os/cosmic-files",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "cosmic-icons",
+      "gvfs",
+      "xdg-utils"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libglib-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-greeter",
@@ -206,7 +374,28 @@
     "homepage": "https://github.com/pop-os/cosmic-greeter",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "greetd",
+      "elogind",
+      "dbus",
+      "cosmic-comp",
+      "cosmic-session",
+      "libxkbcommon",
+      "pam-libs"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "eudev-libudev-devel",
+      "pam-devel",
+      "libinput-devel",
+      "libdav1d-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just",
+      "llvm18-devel"
+    ]
   },
   {
     "name": "cosmic-icons",
@@ -225,7 +414,12 @@
     "homepage": "https://github.com/pop-os/cosmic-icons",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "CC-BY-SA-4.0"
+    "license": "CC-BY-SA-4.0",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": [
+      "just"
+    ]
   },
   {
     "name": "cosmic-idle",
@@ -244,7 +438,15 @@
     "homepage": "https://github.com/pop-os/cosmic-idle",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-initial-setup",
@@ -263,7 +465,22 @@
     "homepage": "https://github.com/pop-os/cosmic-initial-setup",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "blocaled",
+      "iso-codes"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libzstd-devel",
+      "eudev-libudev-devel",
+      "libinput-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just",
+      "rust-std"
+    ]
   },
   {
     "name": "cosmic-launcher",
@@ -282,7 +499,17 @@
     "homepage": "https://github.com/pop-os/cosmic-launcher",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "pop-launcher"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-monitor",
@@ -301,7 +528,15 @@
     "homepage": "https://github.com/pop-os/cosmic-monitor",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-notifications",
@@ -320,7 +555,15 @@
     "homepage": "https://github.com/pop-os/cosmic-notifications",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-osd",
@@ -339,7 +582,17 @@
     "homepage": "https://github.com/pop-os/cosmic-osd",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-or-later"
+    "license": "GPL-3.0-or-later",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "pulseaudio-devel",
+      "eudev-libudev-devel",
+      "libinput-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   },
   {
     "name": "cosmic-osk",
@@ -358,7 +611,16 @@
     "homepage": "https://github.com/pop-os/cosmic-osk",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "eudev-libudev-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-panel",
@@ -377,7 +639,14 @@
     "homepage": "https://github.com/pop-os/cosmic-panel",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   },
   {
     "name": "cosmic-player",
@@ -396,7 +665,18 @@
     "homepage": "https://github.com/pop-os/cosmic-player",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-or-later"
+    "license": "GPL-3.0-or-later",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "glib-devel",
+      "gstreamer1-devel",
+      "gst-plugins-base1-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-randr",
@@ -415,7 +695,10 @@
     "homepage": "https://github.com/pop-os/cosmic-randr",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "MPL-2.0"
+    "license": "MPL-2.0",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "cosmic-screenshot",
@@ -434,7 +717,12 @@
     "homepage": "https://github.com/pop-os/cosmic-screenshot",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": [
+      "just"
+    ]
   },
   {
     "name": "cosmic-session",
@@ -453,7 +741,19 @@
     "homepage": "https://github.com/pop-os/cosmic-session",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "cosmic-icons",
+      "default-cursors",
+      "bash",
+      "desktop-file-utils",
+      "polkit",
+      "elogind"
+    ],
+    "makedepends": [],
+    "hostmakedepends": [
+      "just"
+    ]
   },
   {
     "name": "cosmic-settings",
@@ -472,7 +772,27 @@
     "homepage": "https://github.com/pop-os/cosmic-settings",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "cosmic-icons",
+      "cosmic-randr",
+      "accountsservice",
+      "NetworkManager",
+      "iso-codes",
+      "pipewire",
+      "ttf-opensans"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "eudev-libudev-devel",
+      "libinput-devel",
+      "libdav1d-devel",
+      "libzstd-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-settings-daemon",
@@ -491,7 +811,27 @@
     "homepage": "https://github.com/pop-os/cosmic-settings-daemon",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-or-later"
+    "license": "GPL-3.0-or-later",
+    "depends": [
+      "geoclue2",
+      "acpid",
+      "alsa-utils",
+      "playerctl",
+      "wireplumber",
+      "xdg-utils"
+    ],
+    "makedepends": [
+      "eudev-libudev-devel",
+      "libinput-devel",
+      "geoclue2-devel",
+      "libxkbcommon-devel",
+      "openssl-devel",
+      "pipewire-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "clang"
+    ]
   },
   {
     "name": "cosmic-sound-theme",
@@ -510,7 +850,10 @@
     "homepage": "https://github.com/pop-os/cosmic-sound-theme",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "CC-BY-SA-4.0"
+    "license": "CC-BY-SA-4.0",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "cosmic-store",
@@ -529,7 +872,21 @@
     "homepage": "https://github.com/pop-os/cosmic-store",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "cosmic-icons",
+      "flatpak"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "openssl-devel",
+      "flatpak-devel",
+      "wayland-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-term",
@@ -548,7 +905,16 @@
     "homepage": "https://github.com/pop-os/cosmic-term",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libzstd-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just"
+    ]
   },
   {
     "name": "cosmic-tweaks",
@@ -567,7 +933,20 @@
     "homepage": "https://github.com/cosmic-utils/cosmic-tweaks",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [
+      "libssl3",
+      "libxkbcommon"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "openssl-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "cargo",
+      "just"
+    ]
   },
   {
     "name": "cosmic-viewer",
@@ -586,7 +965,19 @@
     "homepage": "https://github.com/pop-os/cosmic-viewer",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libheif-devel",
+      "libjpeg-turbo-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just",
+      "cmake",
+      "nasm"
+    ]
   },
   {
     "name": "cosmic-wallpapers",
@@ -605,7 +996,10 @@
     "homepage": "https://github.com/pop-os/cosmic-wallpapers",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "CC-BY-SA-4.0"
+    "license": "CC-BY-SA-4.0",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "cosmic-workspaces-epoch",
@@ -624,7 +1018,17 @@
     "homepage": "https://github.com/pop-os/cosmic-workspaces-epoch",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-only"
+    "license": "GPL-3.0-only",
+    "depends": [],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libgbm-devel",
+      "eudev-libudev-devel",
+      "libinput-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   },
   {
     "name": "default-cursors",
@@ -643,7 +1047,12 @@
     "homepage": "https://www.voidlinux.org",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "CC0-1.0"
+    "license": "CC0-1.0",
+    "depends": [
+      "adwaita-icon-theme"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "letx",
@@ -667,7 +1076,15 @@
     "homepage": "https://github.com/gh0st4n/Let-X",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "GPL-3.0"
+    "license": "GPL-3.0",
+    "depends": [
+      "python3"
+    ],
+    "makedepends": [],
+    "hostmakedepends": [
+      "python3-setuptools",
+      "python3-wheel"
+    ]
   },
   {
     "name": "pop-launcher",
@@ -686,7 +1103,22 @@
     "homepage": "https://github.com/pop-os/launcher",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "MPL-2.0, GPL-3.0-only"
+    "license": "MPL-2.0, GPL-3.0-only",
+    "depends": [
+      "fd",
+      "bash",
+      "xdg-utils"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libqalculate-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config",
+      "just",
+      "clang",
+      "lld"
+    ]
   },
   {
     "name": "radare2",
@@ -710,7 +1142,24 @@
     "homepage": "https://www.radare.org",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "LGPL-3.0-only"
+    "license": "LGPL-3.0-only",
+    "depends": [
+      "${makedepends}",
+      "${sourcepkg}>=${version}_${revision}"
+    ],
+    "makedepends": [
+      "capstone-devel",
+      "file-devel",
+      "xxHash-devel",
+      "openssl-devel",
+      "libuv-devel",
+      "zlib-devel",
+      "libzip-devel",
+      "liblz4-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   },
   {
     "name": "radare2-devel",
@@ -726,7 +1175,10 @@
     "homepage": "https://www.radare.org",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "LGPL-3.0-only"
+    "license": "LGPL-3.0-only",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "tpkg",
@@ -750,7 +1202,12 @@
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "BSD-2-Clause"
+    "license": "BSD-2-Clause",
+    "depends": [
+      "xbps"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "xdg-desktop-portal-cosmic",
@@ -769,7 +1226,24 @@
     "homepage": "https://github.com/pop-os/xdg-desktop-portal-cosmic",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "GPL-3.0-or-later"
+    "license": "GPL-3.0-or-later",
+    "depends": [
+      "xdg-desktop-portal"
+    ],
+    "makedepends": [
+      "libxkbcommon-devel",
+      "libgbm-devel",
+      "pipewire-devel",
+      "llvm18-devel",
+      "glib-devel",
+      "gstreamer1-devel"
+    ],
+    "hostmakedepends": [
+      "just",
+      "pkg-config",
+      "llvm18",
+      "clang18"
+    ]
   },
   {
     "name": "zvc",
@@ -793,6 +1267,13 @@
     "homepage": "https://github.com/gh0st4n/ZVC",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "MIT"
+    "license": "MIT",
+    "depends": [
+      "dash",
+      "curl",
+      "xz"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   }
 ]

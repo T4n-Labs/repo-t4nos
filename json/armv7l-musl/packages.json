@@ -21,7 +21,15 @@
     "homepage": "https://github.com/gh0st4n/Let-X",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "GPL-3.0"
+    "license": "GPL-3.0",
+    "depends": [
+      "python3"
+    ],
+    "makedepends": [],
+    "hostmakedepends": [
+      "python3-setuptools",
+      "python3-wheel"
+    ]
   },
   {
     "name": "radare2",
@@ -45,7 +53,24 @@
     "homepage": "https://www.radare.org",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "LGPL-3.0-only"
+    "license": "LGPL-3.0-only",
+    "depends": [
+      "${makedepends}",
+      "${sourcepkg}>=${version}_${revision}"
+    ],
+    "makedepends": [
+      "capstone-devel",
+      "file-devel",
+      "xxHash-devel",
+      "openssl-devel",
+      "libuv-devel",
+      "zlib-devel",
+      "libzip-devel",
+      "liblz4-devel"
+    ],
+    "hostmakedepends": [
+      "pkg-config"
+    ]
   },
   {
     "name": "radare2-devel",
@@ -61,7 +86,10 @@
     "homepage": "https://www.radare.org",
     "maintainer": "gh0st4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "LGPL-3.0-only"
+    "license": "LGPL-3.0-only",
+    "depends": [],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "tpkg",
@@ -85,7 +113,12 @@
     "homepage": "https://gitlab.com/t4n-pkg/tpkg/",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "gh0st4n<darskevoid@gmail.com>",
-    "license": "BSD-2-Clause"
+    "license": "BSD-2-Clause",
+    "depends": [
+      "xbps"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   },
   {
     "name": "zvc",
@@ -109,6 +142,13 @@
     "homepage": "https://github.com/gh0st4n/ZVC",
     "maintainer": "Gh0sT4n <darskevoid@gmail.com>",
     "distributor": "",
-    "license": "MIT"
+    "license": "MIT",
+    "depends": [
+      "dash",
+      "curl",
+      "xz"
+    ],
+    "makedepends": [],
+    "hostmakedepends": []
   }
 ]
